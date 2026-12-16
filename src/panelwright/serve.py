@@ -26,6 +26,7 @@ from .advice import scene_advice, script_advice
 from .arts import ARTS
 from .characters import BASE, FOLDERS, Look, add_cast, load_look
 from .checks import ComicError, read_yaml
+from .direct import handles
 from .edit import replace_file, set_scene, set_values
 from .layout import Placed, lay_out
 from .project import Project, load_style
@@ -222,7 +223,8 @@ def create_app(project: Project) -> FastAPI:
             state["advice"] = script_advice(script, project)
             for p in script.pages:
                 panels, across = [], []
-                for item in lay_out(p, style.size, style.margin, style.gutter):
+                placed = lay_out(p, style.size, style.margin, style.gutter)
+                for item in placed:
                     panel, r = item.panel, item.rect
                     if panel.rows:
                         across += [w.text for w in panel.words]
@@ -269,6 +271,7 @@ def create_app(project: Project) -> FastAPI:
                         "across": across,  # words over a group of panels
                         "layout": p.layout,
                         "layouts": layouts(len(panels)),
+                        **handles(p, placed, style),
                     }
                 )
         except ComicError as e:
@@ -315,12 +318,20 @@ def create_app(project: Project) -> FastAPI:
         """Asked for once, and empty with the reason when the server cannot be reached."""
         try:
             settings = pictures._limn_settings(project.style().provider)
-            name = settings["provider"]
+        except ComicError as e:
+            return {"models": [], "usual": None, "error": str(e), "service": "", "refs": True}
+        name = settings["provider"]
+        told = {
+            "usual": settings.get("model"),
+            "service": name,
+            "refs": pictures.takes_refs(settings),
+        }
+        try:
             if name not in models:
                 models[name] = limn.core.list_models(settings)
-            return {"models": models[name], "usual": settings.get("model"), "error": ""}
+            return {"models": models[name], "error": "", **told}
         except (ComicError, ProviderError, ValueError, OSError) as e:
-            return {"models": [], "usual": None, "error": str(e)}
+            return {"models": [], "error": str(e), **told}
 
     @app.get("/file/{path:path}")
     def file(path: str) -> FileResponse:

@@ -15,6 +15,7 @@ from . import helper, pictures
 from . import story as stories
 from .characters import FOLDERS, add_cast
 from .checks import ComicError
+from .direct import Spot, move_edge, move_words
 from .edit import name_panels, rearrange, replace_file, set_panel, set_values
 from .model import Panel, Script
 from .presets import PRESETS, fits
@@ -80,6 +81,21 @@ class Rearrange(Versioned):
     position: str = ""
     page: int = 0
     layout: str = ""
+
+
+class Place(Versioned):
+    page: int
+    holder: str
+    list: str
+    index: int
+    what: str
+    to: tuple[float, float] | None = None  # shares of the page
+
+
+class EdgeMove(Versioned):
+    page: int
+    path: list[int]
+    to: float
 
 
 class NewIssue(BaseModel):
@@ -321,6 +337,27 @@ def add_story(app: FastAPI, story: Story) -> None:
             rearrange(path, ask.what, ask.position, ask.page, ask.layout, name, load_script)
             now = version(path.read_text(encoding="utf-8"))
         return {"undo": before, "version": now, "name": name if ask.what.endswith("-add") else None}
+
+    # On the page itself
+
+    @app.post("/api/place")
+    def place(ask: Place) -> dict:
+        with story.editing:
+            path = story.script(ask.issue, ask.version)
+            before = path.read_text(encoding="utf-8")
+            spot = Spot(ask.holder, ask.list, ask.index)
+            script, style = load_script(path), project.style()
+            move_words(path, script, style, ask.page, spot, ask.what, ask.to, load_script)
+            return {"undo": before, "version": version(path.read_text(encoding="utf-8"))}
+
+    @app.post("/api/edge")
+    def edge(ask: EdgeMove) -> dict:
+        with story.editing:
+            path = story.script(ask.issue, ask.version)
+            before = path.read_text(encoding="utf-8")
+            script, style = load_script(path), project.style()
+            move_edge(path, script, style, ask.page, ask.path, ask.to, load_script)
+            return {"undo": before, "version": version(path.read_text(encoding="utf-8"))}
 
     # AI help
 

@@ -45,6 +45,10 @@ This opens the whole workflow on a web page, which only your own computer can re
 
 Pictures are made in a queue, so you can carry on while they arrive. The app and the commands below work on the same files, and you can mix them.
 
+### Arranging the page
+
+Drag a caption or balloon to move it, and drag the gap between two panels to resize them. Click a balloon to aim, add or remove its tail. Arrow keys work too. Words stay inside their own panel. "Place it for me" goes back to automatic placing, and "Undo the last move" steps back through your changes.
+
 ### From a story to panels
 
 The Story tab splits a story in one of two ways. You see the result before it becomes your script, and the script it replaces is kept.
@@ -67,7 +71,7 @@ A small model can split a short story, but its scenes need more editing.
 
 ## Make the pictures
 
-Set up [limn](https://github.com/michael-borck/limn) first: `~/.limn.yaml` says which server to use. Describe a character in `characters/<name>/character.yml`, as [the example](example/characters/keeper/character.yml) does. Then, inside the project:
+Set up [limn](https://github.com/michael-borck/limn) first: `~/.limn.yaml` says which server to use. Use SwarmUI if you can: it is the only service limn can send reference pictures to, and without them a character looks different in each panel. The app warns you if you are using another. Describe a character in `characters/<name>/character.yml`, as [the example](example/characters/keeper/character.yml) does. Then, inside the project:
 
 ```sh
 panelwright character keeper --look oilskins             # a base picture

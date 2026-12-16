@@ -18,7 +18,7 @@ The app, in the order a person meets it:
 4. **Pictures.** Make candidates for a panel, pick one, or ask for one change to it. Pictures are made in a queue, so the person can carry on.
 5. **Book.** Read it, then save the PDFs.
 
-How it is built: `panelwright serve` is a local web page over the same code as the commands, laid out like Cartwright with tabs on the left and the result always in view on the right. It covers all five steps, with AI help on a tab of its own. Still to come: dragging gutters and captions on the page, opening other projects from the page, and a Tauri window round it, as limn's desktop app has.
+How it is built: `panelwright serve` is a local web page over the same code as the commands, laid out like Cartwright with tabs on the left and the result always in view on the right. It covers all five steps, with AI help on a tab of its own. Captions, balloons, tails and gutters are dragged on the page itself, and each move is written to the script. Dragging a gutter writes a named layout out as `rows`. Still to come: a settings page for limn's service, opening other projects from the page, and a Tauri window round it, as limn's desktop app has.
 
 The story step can use a language model of the person's choice, with their own key, and works without one. AI help has levels, as Cartwright's has: off, a tutor that only explains, suggestions to accept or not, and writing. A split is a proposal, whoever made it. Every caption and balloon is compared with the story by plain code, not by the model, and any that differ are marked.
 

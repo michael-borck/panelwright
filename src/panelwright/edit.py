@@ -12,11 +12,13 @@ from pathlib import Path
 
 import yaml
 from ruamel.yaml import YAML
+from ruamel.yaml.comments import CommentedSeq
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
 from .checks import ComicError
-from .presets import arrange, fits
+from .model import Panel, Row
+from .presets import apply_preset, arrange, fits
 
 
 def new_yaml() -> YAML:
@@ -332,3 +334,62 @@ def _replace(page: dict, new: dict) -> None:
     for key in ("layout", "rows", "panels"):
         page.pop(key, None)
     page.update(new)
+
+
+# On the page itself
+
+
+def place_words(path: Path, page: int, changes: list[tuple[str, str, int, dict]], check) -> None:
+    """Set where words go: each change names the panel or group, the list, the index and `at` or
+    `tail`, as [across, down] or None to take it away."""
+
+    def change(data: dict) -> None:
+        for holder, key, index, values in changes:
+            if holder.startswith("g"):
+                panel = list(_groups(data["pages"][page - 1]))[int(holder[1:]) - 1]
+            else:
+                panel = find(data, holder).panel
+            words = panel[key][index]
+            if not isinstance(words, dict):
+                words = panel[key][index] = {"text": words}
+            for name, point in values.items():
+                if point is None:
+                    words.pop(name, None)
+                else:
+                    words[name] = CommentedSeq(point)
+                    words[name].fa.set_flow_style()
+
+    _edit(path, change, check)
+
+
+def share_out(
+    path: Path, page: int, along: tuple[int, ...], shares: tuple[float, float], check
+) -> None:
+    """Set the shares of two rows, or two panels in a row. A named layout is written out as rows
+    first, as it has no shares to change."""
+
+    def change(data: dict) -> None:
+        here = data["pages"][page - 1]
+        if "layout" in here:
+            here_panels = here["panels"]
+            marks = [Panel(id=str(i)) for i in range(len(here_panels))]
+            _replace(here, {"rows": _written(apply_preset(here["layout"], marks), here_panels)})
+        *way, last = along
+        inside, key = here["rows"], "height"
+        for step in way:
+            inside = inside[step]["panels" if key == "height" else "rows"]
+            key = "width" if key == "height" else "height"
+        inside[last][key], inside[last + 1][key] = shares
+
+    _edit(path, change, check)
+
+
+def _written(rows: list[Row], panels: list) -> list[dict]:
+    """A named layout's rows as they are in a script, round the panels already there."""
+    written = []
+    for row in rows:
+        inside = [{"rows": _written(p.rows, panels)} if p.rows else panels[int(p.id)]
+                  for p in row.panels]  # fmt: skip
+        written.append({"height": row.height, "panels": inside} if row.height != 1
+                       else {"panels": inside})  # fmt: skip
+    return written

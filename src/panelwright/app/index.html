@@ -84,6 +84,13 @@ aside { position: sticky; top: 16px; align-self: start; display: grid; gap: 12px
 .sheet img { width: 100%; display: block; }
 .sheet button { position: absolute; background: transparent; border: 0; border-radius: 2px; padding: 0; }
 .sheet button:hover, .sheet button[aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: 0; }
+.sheet .hold { touch-action: none; cursor: move; } .sheet .hold:hover { outline: 2px dashed var(--accent); }
+.sheet .edge::after { content: ''; position: absolute; inset: calc(50% - 2px) 0; background: var(--accent); opacity: 0; border-radius: 2px; }
+.sheet .edge.across::after { inset: 0 calc(50% - 2px); }
+.sheet .edge, .sheet .edge:hover { cursor: row-resize; outline: none; } .sheet .edge.across { cursor: col-resize; }
+.sheet .edge:hover::after, .sheet .edge:focus-visible::after, .sheet .edge.moving::after { opacity: 1; }
+.sheet .tip { width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 99px; background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 4px #0006; cursor: crosshair; }
+.sheet .moving { z-index: 2; opacity: .85; box-shadow: 0 2px 12px #0006; }
 .job { display: flex; gap: 10px; align-items: baseline; font-size: 14px; }
 .job span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: 10px; padding: 12px 18px; max-width: min(680px, 92vw); white-space: pre-wrap; box-shadow: 0 6px 30px #0005; z-index: 9; display: flex; gap: 16px; align-items: start; }
@@ -105,6 +112,8 @@ const VIEW_NAMES = { base: 'First picture', front: 'Front', '3q': 'Three-quarter
 let state = null, jobs = [], models = { models: [], usual: null, error: '' }, book = null;
 const drafts = {}, picked = {}, offers = {}, busy = new Set();
 let answer = null, found = [];  // from the AI helper: its last answer, and the models it offers
+let held = null, moves = [];  // the words picked on the page, and what can be undone there
+let moving = false, ghost = null, behind = false;  // while something is dragged
 let savers = {};  // how to save each box now on the screen
 const ui = { tab: 'Story', part: 'story', open: null, left: false, issue: null, page: 1, panel: null, who: null, look: null, view: 'base', adding: null };
 try { Object.assign(ui, JSON.parse(sessionStorage.ui || '{}'), { adding: null }); } catch { /* start afresh */ }
@@ -211,6 +220,7 @@ const fetchState = () => call('GET', '/api/state' + (ui.issue ? `?issue=${encode
 
 function draw() {
   if (!state) return;
+  if (moving) { behind = true; return; }  // drawing again would drop what is being dragged
   savers = {};
   for (const p of panelsOf(state.issue)) { const key = panelKey(p); if (key in drafts) savers[key] = () => savePanel(p.id); }
   try { sessionStorage.ui = JSON.stringify(ui); } catch { /* private window */ }
@@ -260,23 +270,147 @@ function side() {
         h('button', { class: 'small', disabled: ui.page === pages.length, onclick: () => go(ui.page + 1) }, 'Next')),
       h('span', { class: 'muted' }, `${full} of ${made.length} panels have a picture`)),
     h('div', { class: 'sheet' },
-      pageImage(`/api/page/${encodeURIComponent(state.issue.name)}/${ui.page}.png?v=${hash}`),
+      pageImage(`/api/page/${encodeURIComponent(state.issue.name)}/${ui.page}.png?v=${hash}`, ui.page),
       page.panels.map(p => h('button', { 'aria-label': `Panel ${p.id}`, title: p.id, 'aria-pressed': String(ui.tab === 'Pictures' && ui.panel === p.id),
         style: { left: `${p.rect[0] * 100}%`, top: `${p.rect[1] * 100}%`, width: `${p.rect[2] * 100}%`, height: `${p.rect[3] * 100}%` },
-        onclick: () => { ui.tab = 'Pictures'; ui.panel = p.id; draw(); } }))),
-    jobList()];
+        onclick: () => { held = null; ui.tab = 'Pictures'; ui.panel = p.id; draw(); } })),
+      page.edges.map(e => edgeHandle(page, e)), page.words.map(w => wordsHandle(page, w)), tipHandle(page), ghost),
+    onPage(page), jobList()];
 }
 
-// Kept between drawings, so the page does not blink each time
-let sheet = null;
-function pageImage(src) {
-  if (sheet?.dataset.src !== src) {
-    const next = h('img', { alt: `Page ${ui.page}`, 'data-src': src });
-    const old = sheet;
-    if (old) { next.style.aspectRatio = `${old.naturalWidth || 148} / ${old.naturalHeight || 210}`; }
-    next.onerror = () => toast('The page could not be drawn. The Story tab may say why.');
-    next.src = src; sheet = next;
+// Moving things on the page. What is dropped where goes to the server, which changes the script.
+
+const pct = n => `${n * 100}%`, clamp = (n, low, high) => Math.max(low, Math.min(n, high));
+const wordsId = (page, w) => `${state.issue.name}/${page.number}/${w.holder}/${w.list}/${w.index}`;
+const heldOn = page => page.words.find(w => wordsId(page, w) === held);
+
+async function change(path, body) {
+  let made;
+  const done = await act('drag', async () => {
+    made = await call('POST', path, { issue: state.issue.name, version: state.issue.version, page: ui.page, ...body });
+  });
+  if (done) { moves.push(made); if (moves.length > 50) moves.shift(); }
+  if (!waiting) ghost = null;
+  draw();
+}
+const place = (w, what, to) => change('/api/place', { holder: w.holder, list: w.list, index: w.index, what, to });
+
+/** Pointer and arrow keys for a handle. `show` draws it at a distance from where it was, in shares
+    of the page, and returns the distance it allows. `drop` is given that. */
+function dragged(handle, { show, drop, click }) {
+  let from = null, by = [0, 0], timer;
+  const size = () => { const r = handle.parentElement.getBoundingClientRect(); return [r.width, r.height]; };
+  const finish = () => {
+    clearTimeout(timer); moving = false; from = null;
+    const far = by; by = [0, 0];
+    if (far[0] || far[1]) { ghost = handle; handle.style.pointerEvents = 'none'; behind = false; drop(far); } else if (behind) { behind = false; draw(); }
+  };
+  const cancel = () => { clearTimeout(timer); moving = false; from = null; by = [0, 0]; behind = false; draw(); };
+  handle.addEventListener('pointerdown', e => {
+    if (e.button || busy.has('drag') || from) return;
+    clearTimeout(timer);
+    from = [e.clientX, e.clientY]; handle.setPointerCapture(e.pointerId);
+  });
+  handle.addEventListener('pointermove', e => {
+    if (!from) return;
+    const d = [e.clientX - from[0], e.clientY - from[1]], [w, h_] = size();
+    if (!moving && Math.hypot(...d) < 4) return;
+    moving = true; handle.classList.add('moving');
+    by = show([d[0] / w, d[1] / h_]);
+  });
+  handle.addEventListener('pointerup', () => { if (!from) return; if (moving) finish(); else { from = null; click?.(); } });
+  handle.addEventListener('pointercancel', () => { if (from) cancel(); });
+  handle.addEventListener('keydown', e => {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (e.key === 'Escape' && moving) { e.preventDefault(); cancel(); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (moving) finish(); else click?.(); }
+    if (!step || from || busy.has('drag')) return;
+    e.preventDefault(); clearTimeout(timer);
+    moving = true; handle.classList.add('moving');
+    const much = e.shiftKey ? 0.03 : 0.006;
+    by = show([by[0] + step[0] * much, by[1] + step[1] * much]);
+    timer = setTimeout(finish, 700);  // when the keys have been still for a moment
+  });
+  handle.addEventListener('blur', () => { if (moving && !from) finish(); });
+  return handle;
+}
+
+function wordsHandle(page, w) {
+  const [x, y, wide, high] = w.rect, id = wordsId(page, w);
+  const box = h('button', { class: 'hold', 'data-key': `words-${id}`, 'aria-pressed': String(id === held), title: 'Drag to move',
+    'aria-label': `${w.list === 'captions' ? 'Caption' : 'Balloon'}: ${w.text}. Arrow keys move it`, style: { left: pct(x), top: pct(y), width: pct(wide), height: pct(high) } });
+  return dragged(box, {
+    click: () => { held = held === id ? null : id; draw(); },
+    show: ([dx, dy]) => {
+      dx = clamp(dx, -x, 1 - wide - x); dy = clamp(dy, -y, 1 - high - y);
+      // Carry a copy of that part of the page along.
+      const r = box.parentElement.getBoundingClientRect();
+      Object.assign(box.style, { left: pct(x + dx), top: pct(y + dy), backgroundImage: `url("${sheet.src}")`,
+        backgroundSize: `${r.width}px ${r.height}px`, backgroundPosition: `${-x * r.width}px ${-y * r.height}px` });
+      return [dx, dy];
+    },
+    drop: ([dx, dy]) => { held = id; place(w, 'move', [x + dx + wide / 2, y + dy + high / 2]); } });
+}
+
+function tipHandle(page) {
+  const w = heldOn(page);
+  if (!w?.tip) return null;
+  const [x, y] = w.tip;
+  const dot = h('button', { class: 'hold tip', 'data-key': 'tip', title: 'Drag to aim the tail', 'aria-label': 'Where the tail points. Arrow keys move it', style: { left: pct(x), top: pct(y) } });
+  return dragged(dot, {
+    show: ([dx, dy]) => { dx = clamp(dx, -x, 1 - x); dy = clamp(dy, -y, 1 - y); Object.assign(dot.style, { left: pct(x + dx), top: pct(y + dy) }); return [dx, dy]; },
+    drop: ([dx, dy]) => place(w, 'tail', [x + dx, y + dy]) });
+}
+
+function edgeHandle(page, e) {
+  const long = { from: pct(e.from), size: pct(e.to - e.from) };
+  const bar = h('button', { class: `hold edge${e.across ? ' across' : ''}`, 'data-key': `edge-${page.number}-${e.path.join('-')}`, title: 'Drag to resize the panels',
+    'aria-label': e.across ? 'Edge between two panels. Left and right arrow keys move it' : 'Edge between two rows. Up and down arrow keys move it',
+    style: e.across ? { left: `calc(${pct(e.at)} - 6px)`, width: '12px', top: long.from, height: long.size } : { top: `calc(${pct(e.at)} - 6px)`, height: '12px', left: long.from, width: long.size } });
+  return dragged(bar, {
+    show: by => {
+      const d = clamp(by[e.across ? 0 : 1], e.low - e.at, e.high - e.at);
+      bar.style[e.across ? 'left' : 'top'] = `calc(${pct(e.at + d)} - 6px)`;
+      return e.across ? [d, 0] : [0, d];
+    },
+    drop: by => change('/api/edge', { path: e.path, to: e.at + by[0] + by[1] }) });
+}
+
+/** What can be done with the words picked on the page, or how to begin. */
+function onPage(page) {
+  const w = heldOn(page), last = moves.at(-1), [x, y, wide, high] = w?.rect || [], still = busy.has('drag');
+  const back = last?.version === state.issue.version && h('button', { class: 'small', disabled: still, onclick: async () => {
+    if (await act('drag', () => call('POST', '/api/script', { issue: state.issue.name, text: last.undo, version: last.version }))) { moves.pop(); draw(); }
+  } }, 'Undo the last move');
+  const ask = (name, what, to) => h('button', { class: 'small', disabled: still, onclick: () => place(w, what, to) }, name);
+  return h('div', { class: 'stack', style: { gap: '8px' } },
+    w ? h('p', { class: 'muted' }, `“${w.text}”`) : h('p', { class: 'muted' }, 'Drag words, or the gap between two panels, to move them. Click words to choose them.'),
+    (w || back) && h('div', { class: 'row' },
+      w?.placed && ask('Place it for me', 'auto'),
+      w?.list === 'balloons' && (w.tip ? ask('Remove the tail', 'no-tail') : ask('Add a tail', 'tail', [x + wide / 2, Math.min(y + high + 0.05, 0.98)])),
+      w && h('button', { class: 'small', onclick: () => { held = null; draw(); } }, 'Done'), back),
+    page.warnings.length > 0 && h('ul', { class: 'advice muted' }, page.warnings.map(t => h('li', {}, t))));
+}
+
+// Kept between drawings, so the page does not blink each time. The old picture of a page stays until
+// the new one has arrived.
+let sheet = null, waiting = null;
+function pageImage(src, number) {
+  if (sheet?.dataset.src === src) { waiting = null; return sheet; }
+  if (waiting?.dataset.src === src) return sheet;
+  const next = h('img', { alt: `Page ${number}`, 'data-src': src, 'data-page': `${state.issue.name}/${number}`, draggable: 'false' }), old = sheet;
+  const failed = () => { toast('The page could not be drawn. The Story tab may say why.'); };
+  if (old?.dataset.page === next.dataset.page) {
+    waiting = next;
+    const arrived = () => { if (waiting === next) { sheet = next; waiting = ghost = null; draw(); } };
+    next.onload = arrived;
+    next.onerror = () => { failed(); arrived(); };
+  } else {
+    if (old) next.style.aspectRatio = `${old.naturalWidth || 148} / ${old.naturalHeight || 210}`;
+    next.onerror = failed;
+    sheet = next; waiting = ghost = null;
   }
+  next.src = src;
   return sheet;
 }
 
@@ -489,12 +623,15 @@ function panelEditor(q, move) {
 }
 const issue_ = () => state.issue.name;
 
+const begun = {};  // the version each draft of the file was begun from
 function StoryFile(issue) {
+  const key = `script-${issue.name}`;
+  if (key in drafts) begun[key] ??= issue.version; else delete begun[key];
   return [h('div', { class: 'card' }, h('h2', {}, 'The script as a file'),
-    h('p', { class: 'muted' }, 'Everything is here, including what the other views leave out, such as where a balloon\'s tail points. It is only saved if it can be read.'),
+    h('p', { class: 'muted' }, 'Everything is here, including what the other views leave out, such as the model\'s reference pictures for one panel. It is only saved if it can be read.'),
     issue.error && h('p', { class: 'bad' }, issue.error),
-    field(`script-${issue.name}`, issue.text, { label: 'script.yml', rows: 30, cls: 'script', name: 'Save script',
-      save: text => call('POST', '/api/script', { issue: issue.name, text, version: state.issue.version }) }))];
+    field(key, issue.text, { label: 'script.yml', rows: 30, cls: 'script', name: 'Save script',
+      save: text => call('POST', '/api/script', { issue: issue.name, text, version: begun[key] || state.issue.version }) }))];
 }
 
 // AI help
@@ -532,6 +669,11 @@ function Helper() {
 
 // Look
 
+/** limn can use several services. Most take no pictures to follow, and say so only in passing. */
+const refsWarning = () => models.refs === false && h('div', { class: 'card' }, h('h3', { class: 'bad' }, 'Characters may look different in every panel'),
+  h('p', {}, `limn is set to make pictures with ${models.service}, and it cannot send reference pictures there. Panels will not follow the pictures of your cast, and “Change one thing” will not work from the picture you chose.`),
+  h('p', { class: 'muted' }, 'SwarmUI is the one service in limn that takes them. Set `provider: swarmui` in .limn.yaml in your home folder, or in this project\'s style.yml if that names a service, then reload this page.'));
+
 function Look() {
   const look = state.look, set = values => call('POST', '/api/look', values);
   const ready = look.arts.find(a => a.name === look.art) || { words: '', negative: '' };
@@ -548,6 +690,7 @@ function Look() {
       [...new Set([look[key], ...models.models].filter(Boolean))].map(m => h('option', { value: m, selected: m === look[key] }, m))));
   return [
     look.error && h('div', { class: 'card' }, h('p', { class: 'bad' }, look.error)),
+    refsWarning(),
     h('div', { class: 'card' }, h('h2', {}, 'Art style'),
       h('p', { class: 'muted' }, 'A starting point. Choose one, then change its words below if you want a style of your own. Pictures already made stay as they are.'),
       h('div', { class: 'arts' }, look.arts.map(a => h('button', { 'aria-pressed': String(look.art === a.name), onclick: () => choose(a.name) },
@@ -647,7 +790,7 @@ function Cast() {
     look.look && field(`d-${id(who)}-${look.look}`, look.description, { label: `In this look (${look.look})`, rows: 3, save: d => tell(look.look, d) }),
     view.chosen && h('p', { class: 'muted' }, 'Do these words match the picture in use? Where they differ, panels wander between the two.'));
   const needsBase = view.view !== 'base' && !look.views[0].chosen;
-  return [head, h('div', { class: 'card' },
+  return [head, refsWarning() || '', h('div', { class: 'card' },
     h('div', { class: 'row' }, h('h2', { class: 'grow' }, who.name),
       who.looks.length > 1 && h('div', { class: 'chips' }, who.looks.map(l => h('button', { 'aria-pressed': String(l === look), onclick: () => { ui.look = l.look; ui.view = 'base'; draw(); } }, l.look)))),
     who.error && h('p', { class: 'bad' }, who.error),
@@ -691,7 +834,7 @@ function Pictures() {
     panel.cast.length > 0 && h('div', { class: 'chips' }, panel.cast.map(c => h('button', { onclick: () => go(c) }, [c.name, c.look, c.view].filter(Boolean).join(', ')))),
     panel.refs.length > 0 && h('p', { class: 'muted' }, `Made to match: ${panel.refs.join(', ')}`),
     panel.words.length > 0 && h('p', { class: 'muted' }, `Words on it: ${panel.words.map(w => `“${w}”`).join(' ')}`));
-  return [h('div', { class: 'card' }, issue.pages.map(p => h('div', { class: 'row' }, h('h3', { style: { width: '60px' } }, `Page ${p.number}`),
+  return [refsWarning() || '', h('div', { class: 'card' }, issue.pages.map(p => h('div', { class: 'row' }, h('h3', { style: { width: '60px' } }, `Page ${p.number}`),
       h('div', { class: 'chips' }, p.panels.map(q => h('button', { 'aria-pressed': String(q.id === panel.id), onclick: () => open({ ...q, page: p.number }) },
         h('span', { class: q.chosen || q.given ? 'dot made' : 'dot' }), q.id)))))),
     h('div', { class: 'card' },

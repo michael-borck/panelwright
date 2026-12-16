@@ -75,3 +75,66 @@ def _rows(rows: list[Row], area: Rect, gutter: float, placed: list[Placed]) -> N
 def _share(shares: list[float], length: float, gutter: float) -> list[float]:
     room = length - gutter * (len(shares) - 1)
     return [room * s / sum(shares) for s in shares]
+
+
+LEAST = 12.0  # mm, the smallest a panel is dragged to
+
+
+@dataclass
+class Edge:
+    """The gutter between two panels side by side, or between two rows."""
+
+    path: tuple[int, ...]  # row, panel, row... The last number is the one before the gutter
+    across: bool  # whether it moves left and right
+    at: float  # the middle of the gutter, the way it moves
+    start: float  # its two ends, the other way
+    end: float
+    first: float  # where the panel or row before it begins, and the one after it ends
+    last: float
+    total: float  # of the two shares
+    gutter: float
+
+    @property
+    def low(self) -> float:
+        return min(self.at, self.first + LEAST + self.gutter / 2)
+
+    @property
+    def high(self) -> float:
+        return max(self.at, self.last - LEAST - self.gutter / 2)
+
+    def shares(self, at: float) -> tuple[float, float]:
+        """What each side's share becomes with the gutter there. The rest of the page stays."""
+        before, after = at - self.gutter / 2 - self.first, self.last - at - self.gutter / 2
+        one = round(self.total * before / (before + after), 3)
+        return one, round(self.total - one, 3)
+
+
+def edges(page: Page, size: tuple[float, float], margin: float, gutter: float) -> list[Edge]:
+    found: list[Edge] = []
+
+    def rows(group: list[Row], area: Rect, path: tuple[int, ...]) -> None:
+        heights = _share([r.height for r in group], area.h, gutter)
+        y = area.y
+        for r, (row, h) in enumerate(zip(group, heights, strict=True)):
+            if r + 1 < len(group):
+                last = y + h + gutter + heights[r + 1]
+                total = row.height + group[r + 1].height
+                at = y + h + gutter / 2
+                found.append(
+                    Edge((*path, r), False, at, area.x, area.right, y, last, total, gutter)
+                )
+            widths, x = _share([p.width for p in row.panels], area.w, gutter), area.x
+            for i, (panel, w) in enumerate(zip(row.panels, widths, strict=True)):
+                here = (*path, r, i)
+                if i + 1 < len(widths):
+                    last = x + w + gutter + widths[i + 1]
+                    total = panel.width + row.panels[i + 1].width
+                    at = x + w + gutter / 2
+                    found.append(Edge(here, True, at, y, y + h, x, last, total, gutter))
+                if panel.rows:
+                    rows(panel.rows, Rect(x, y, w, h), here)
+                x += w + gutter
+            y += h + gutter
+
+    rows(page.rows, Rect(0, 0, *size).inset(margin), ())
+    return found

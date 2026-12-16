@@ -21,7 +21,7 @@ from pathlib import Path
 import limn
 from limn.config import ConfigurationError, load_config, resolve_settings
 from limn.core import generate
-from limn.providers import ProviderError
+from limn.providers import PROVIDERS, ProviderError
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from .characters import BASE, VIEWS, Look, load_look
@@ -235,6 +235,13 @@ def _limn_settings(provider: str | None) -> dict:
             "limn has no provider. Run `limn --init-config`, then fill in ~/.limn.yaml"
         )
     return resolve_settings(config, provider)
+
+
+def takes_refs(settings: dict) -> bool:
+    """Whether the service limn will use can follow reference pictures. Most cannot, yet."""
+    # A name of the person's own can stand for a service, with `type` saying which.
+    service = PROVIDERS.get(str(settings.get("type") or settings["provider"]).lower())
+    return service is None or service.supports_refs  # an unknown one gets limn's own message
 
 
 def _to_stderr(said: str) -> None:
