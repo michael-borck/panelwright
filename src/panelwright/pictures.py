@@ -1,0 +1,324 @@
+"""Asking limn for pictures, keeping what it returns, and recording which one a person chose.
+
+This is the only module that knows about limn. How a model takes a reference is limn's business.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import math
+import random
+import shutil
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import limn
+from limn.config import ConfigurationError, load_config, resolve_settings
+from limn.core import generate
+from limn.providers import ProviderError
+from PIL import Image, ImageDraw, ImageFont
+
+from .characters import BASE, VIEWS, Look, load_look
+from .checks import ComicError
+from .layout import Rect
+from .model import Panel, Script
+from .project import LIMN_SETTINGS, Project, Style, builtin_font
+
+MOST_REFS = 3
+PIXELS = 1024 * 1024  # what the models limn offers are trained near
+WIDEST = 2.5  # models lose the plot on longer shapes, so past this the picture is cropped
+STEP = 32
+TIMEOUT = 600  # seconds. The first picture after a server starts can take minutes
+
+
+@dataclass
+class Order:
+    """What to ask for. `refs` are paths inside the project."""
+
+    prompt: str
+    size: tuple[int, int]
+    refs: list[Path] = field(default_factory=list)
+    model: str | None = None
+    seed: int | None = None
+    notes: list[str] = field(default_factory=list)  # for the person, before the wait
+
+
+def picture_size(shape: float) -> tuple[int, int]:
+    """Pixels, across and down, for a panel `shape` times as wide as it is tall."""
+    shape = max(1 / WIDEST, min(shape, WIDEST))
+    h = math.sqrt(PIXELS / shape)
+    return round(h * shape / STEP) * STEP, round(h / STEP) * STEP
+
+
+def _sentences(*parts: str) -> str:
+    """Join parts into sentences, starting each with a capital."""
+    clean = (p.strip().rstrip(".,") for p in parts)
+    return " ".join(p[0].upper() + p[1:] + "." for p in clean if p)
+
+
+# What to ask for
+
+
+def order_view(look: Look, view: str, style: Style) -> Order:
+    if view != BASE and view not in VIEWS:
+        raise ComicError(f"unknown view '{view}' (known: {BASE}, {', '.join(VIEWS)})")
+    plain = "One character alone on a plain pale background, nothing else in the picture"
+    size = picture_size(1 if view == "face" else 2 / 3)
+    if view == BASE:
+        prompt = _sentences(style.words, look.description, VIEWS["front"], plain)
+        return Order(prompt, size, model=look.model, seed=look.seed)
+    base = look.picture(BASE)
+    if not base.is_file():
+        raise ComicError(f"{look.label} has no base picture yet, and the views are made from it")
+    same = "The same character as in the reference picture: same face, hair, build and clothes"
+    prompt = _sentences(style.words, same, look.description, VIEWS[view], plain)
+    return Order(prompt, size, [base], look.model, look.seed)
+
+
+def order_panel(
+    panel: Panel, rect: Rect, script: Script, style: Style, project: Project, issue: Path
+) -> Order:
+    if panel.picture:
+        raise ComicError(f"{panel.id} uses the picture {panel.picture}, so none is made for it")
+    if not panel.scene:
+        raise ComicError(f"{panel.id} has no scene to draw")
+    order = Order("", picture_size(rect.w / rect.h))
+    people, matches = [], []
+    for c in panel.characters:
+        look = load_look(project.root, c.name, c.look)
+        found = look.best(c.view)
+        if found is None:
+            order.notes.append(
+                f"{look.label} has no reference pictures, so only words describe them"
+            )
+        elif len(order.refs) == MOST_REFS:
+            order.notes.append(f"{look.label}: no room for a reference, {MOST_REFS} is the most")
+            found = None
+        elif found[0] == BASE:
+            order.notes.append(
+                f"{look.label} has only a base picture. Its background may show up in the panel, "
+                "so make a view first"
+            )
+        elif c.view and found[0] != c.view:
+            order.notes.append(f"{look.label} has no '{c.view}' view yet, so '{found[0]}' is used")
+        if found:
+            order.refs.append(found[1])
+            number = len(order.refs)
+            people.append(
+                f"The character in reference picture {number}, unchanged: {look.description}"
+            )
+        else:
+            people.append(look.description)
+    for ref in panel.refs:
+        path = _panel_or_file(ref, panel, script, project, issue)
+        if len(order.refs) == MOST_REFS:
+            order.notes.append(f"reference '{ref}' left out, {MOST_REFS} is the most")
+            continue
+        order.refs.append(path)
+        matches.append(
+            f"Match the place, the light and the view of reference picture {len(order.refs)}"
+        )
+    order.prompt = _sentences(style.words, panel.scene, *people, *matches)
+    return order
+
+
+def _panel_or_file(ref: str, panel: Panel, script: Script, project: Project, issue: Path) -> Path:
+    for other in (p for page in script.pages for p in page.panels()):
+        if ref in (other.id, other.position):
+            if other is panel:
+                raise ComicError(f"{panel.id} cannot be its own reference")
+            path = (
+                project.root / other.picture
+                if other.picture
+                else issue / "panels" / f"{other.id}.png"
+            )
+            if not path.is_file():
+                raise ComicError(f"{panel.id} refers to panel '{ref}', which has no picture yet")
+            return path
+    path = project.root / ref
+    if not path.is_file():
+        raise ComicError(f"{panel.id}: reference '{ref}' is neither a panel nor a picture")
+    return path
+
+
+# Asking
+
+
+def recipe(order: Order, style: Style, project: Project) -> dict:
+    """Everything that decides the picture, with limn's own defaults filled in, and no secrets."""
+    settings = _limn_settings(style.provider)
+    values = {key: settings.get(key) for key in LIMN_SETTINGS - {"timeout"}}
+    values.update({k: v for k, v in style.settings.items() if k != "timeout"})
+    return {
+        "prompt": order.prompt,
+        "negative": style.negative or settings.get("negative"),
+        "provider": settings["provider"],
+        "model": order.model or style.model or settings.get("model"),
+        "size": list(order.size),
+        "seed": order.seed,
+        "settings": {k: values[k] for k in sorted(values) if values[k] is not None},
+        "refs": [
+            {"path": _inside(path, project.root), "sha256": _hash(path.read_bytes())}
+            for path in order.refs
+        ],
+    }
+
+
+def _inside(path: Path, root: Path) -> str:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        raise ComicError(
+            f"{path} is outside the comic's folder, so it could not be found again"
+        ) from None
+
+
+def _hash(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _limn_settings(provider: str | None) -> dict:
+    try:
+        config = load_config()
+    except ConfigurationError as e:
+        raise ComicError(str(e)) from None
+    provider = provider or config.get("provider")
+    if not provider:
+        raise ComicError(
+            "limn has no provider. Run `limn --init-config`, then fill in ~/.limn.yaml"
+        )
+    return resolve_settings(config, provider)
+
+
+def make(
+    wanted: dict, count: int, root: Path, folder: Path, timeout: float | None = None
+) -> Iterator[int]:
+    """Ask for pictures one at a time, saving each as a numbered candidate as it arrives."""
+    refs = []
+    for ref in wanted["refs"]:
+        path = root / ref["path"]
+        data = path.read_bytes() if path.is_file() else b""
+        if _hash(data) != ref["sha256"]:
+            raise ComicError(
+                f"{ref['path']} {'has changed' if data else 'is missing'}, so the same picture "
+                "cannot be made. Get the old file back from git, or make new pictures instead"
+            )
+        refs.append(data)
+    settings = _limn_settings(wanted["provider"])
+    # The recipe decides these even when it has no value, or this machine's defaults would leak in.
+    settings.update({key: wanted["settings"].get(key) for key in LIMN_SETTINGS})
+    settings.update(
+        model=wanted["model"],
+        negative=wanted["negative"],
+        size=wanted["size"],
+        count=1,
+        timeout=timeout or TIMEOUT,
+    )
+    first = wanted["seed"] if wanted["seed"] is not None else random.randrange(2**31 - count)
+    folder.mkdir(parents=True, exist_ok=True)
+    for seed in range(first, first + count):
+        try:
+            images = generate(wanted["prompt"], {**settings, "seed": seed}, refs=refs or None)
+        except (ProviderError, ValueError) as e:
+            raise ComicError(f"limn could not make the picture: {e}") from None
+        if not images:
+            raise ComicError("limn returned no picture")
+        made = images[0]
+        data = _as_png(made.data)
+        record = {
+            **wanted,
+            "seed": seed if made.seed is None else made.seed,
+            "limn": limn.__version__,
+            "picture_sha256": _hash(data),
+        }
+        yield _keep(folder, data, record)
+
+
+def _as_png(data: bytes) -> bytes:
+    if data.startswith(b"\x89PNG"):
+        return data
+    out = io.BytesIO()
+    with Image.open(io.BytesIO(data)) as image:
+        image.save(out, "PNG")
+    return out.getvalue()
+
+
+# Keeping and choosing
+
+
+def same_picture(a: Path, b: Path) -> bool:
+    """Whether the pixels match. The files may still differ, as servers write the time in them."""
+    with Image.open(a) as one, Image.open(b) as two:
+        return one.size == two.size and one.convert("RGB").tobytes() == two.convert("RGB").tobytes()
+
+
+def numbers(folder: Path) -> list[int]:
+    return sorted(int(p.stem) for p in folder.glob("*.png") if p.stem.isdigit())
+
+
+def _keep(folder: Path, data: bytes, record: dict | None) -> int:
+    number = max(numbers(folder), default=0) + 1
+    (folder / f"{number}.png").write_bytes(data)
+    if record is not None:
+        text = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
+        (folder / f"{number}.json").write_text(text, encoding="utf-8")
+    return number
+
+
+def choose(folder: Path, number: int, target: Path) -> None:
+    """Copy a candidate into place. A picture already there is kept among the candidates."""
+    source = folder / f"{number}.png"
+    if not source.is_file():
+        have = ", ".join(map(str, numbers(folder))) or "none"
+        raise ComicError(f"there is no candidate {number} (there are: {have})")
+    record = target.with_suffix(".json")
+    if target.is_file():
+        old = target.read_bytes()
+        if all((folder / f"{n}.png").read_bytes() != old for n in numbers(folder)):
+            _keep(folder, old, read_record(record) if record.is_file() else None)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
+    record.unlink(missing_ok=True)  # it would describe the old picture
+    if source.with_suffix(".json").is_file():
+        shutil.copyfile(source.with_suffix(".json"), record)
+
+
+def read_record(path: Path) -> dict:
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        for key in ("prompt", "negative", "provider", "model", "size", "seed", "settings", "refs"):
+            record[key]
+        return record
+    except FileNotFoundError:
+        raise ComicError(
+            f"{path} does not exist, so how the picture was made is not known"
+        ) from None
+    except (ValueError, KeyError, TypeError) as e:
+        raise ComicError(f"{path} is not a record Panelwright wrote ({e!r})") from None
+
+
+def contact_sheet(folder: Path, shown: list[int]) -> Path:
+    """The candidates side by side, numbered, to choose from."""
+    cell, label, gap = 640, 44, 16
+    columns = min(len(shown), 2 if len(shown) == 4 else 3)
+    tiles = []
+    for n in shown:
+        with Image.open(folder / f"{n}.png") as image:
+            tile = image.convert("RGB")
+        tile.thumbnail((cell, cell))
+        tiles.append(tile)
+    w, h = max(t.width for t in tiles), max(t.height for t in tiles) + label
+    rows = math.ceil(len(tiles) / columns)
+    sheet = Image.new("RGB", (columns * (w + gap) + gap, rows * (h + gap) + gap), "#333333")
+    draw = ImageDraw.Draw(sheet)
+    font = ImageFont.truetype(str(builtin_font("comic-neue-bold")), 30)
+    for i, (n, tile) in enumerate(zip(shown, tiles, strict=True)):
+        x, y = gap + i % columns * (w + gap), gap + i // columns * (h + gap)
+        draw.text((x, y), str(n), font=font, fill="#ffffff")
+        sheet.paste(tile, (x, y + label))
+    path = folder / "sheet.png"
+    sheet.save(path)
+    return path

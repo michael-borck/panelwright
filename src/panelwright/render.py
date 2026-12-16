@@ -170,7 +170,8 @@ def _placeholder(pen: Pen, item: Placed, boxes: list[Box]) -> None:
 
     font, size = use_font(builtin_font("comic-neue")), 6.5
     step, width = size * 1.15 / MM, rect.w - 4
-    lines = [f"{panel.id}  {rect.w:.0f} x {rect.h:.0f} mm"]
+    named = panel.id if panel.id == panel.position else f"{panel.id} ({panel.position})"
+    lines = [f"{named}  {rect.w:.0f} x {rect.h:.0f} mm"]
     if panel.characters:
         who = (" ".join(filter(None, (c.name, c.look, c.view))) for c in panel.characters)
         lines += wrap("With " + ", ".join(who), font, size, width)

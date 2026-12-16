@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .checks import Problems, read_yaml
@@ -24,6 +25,12 @@ def load_script(path: Path) -> Script:
         _page(p, n, problems)
         for n, p in enumerate(problems.items(data.get("pages"), "pages"), start=1)
     ]
+    places: dict[str, str] = {}
+    for panel in (panel for page in pages for panel in page.panels()):
+        # Compared without case, because many disks see Boat.png and boat.png as one file.
+        first = places.setdefault(panel.id.lower(), panel.position)
+        if first != panel.position:
+            problems.add(panel.position, f"the name '{panel.id}' is already used by {first}")
     if not pages:
         problems.add("", "the script has no pages")
     problems.stop_if_any()
@@ -62,7 +69,8 @@ def _page(data, number: int, problems: Problems) -> Page:
         rows = _rows(data.get("rows"), where, problems)
     page = Page(number, rows)
     for n, panel in enumerate(page.panels(), start=1):
-        panel.id = f"p{number:02d}-{n:02d}"
+        panel.position = f"p{number:02d}-{n:02d}"
+        panel.id = panel.id or panel.position
     return page
 
 
@@ -84,7 +92,10 @@ def _rows(data, where: str, problems: Problems) -> list[Row]:
 
 
 def _panel(data, where: str, problems: Problems) -> Panel:
-    known = {"width", "scene", "characters", "captions", "balloons", "picture", "focus", "rows"}
+    known = {
+        "name", "width", "scene", "characters", "captions", "balloons", "picture", "focus", "refs",
+        "rows",
+    }  # fmt: skip
     data = problems.mapping(data, known, where)
     panel = Panel(
         width=problems.number(data.get("width", 1), f"{where}, width", 1.0),
@@ -95,11 +106,21 @@ def _panel(data, where: str, problems: Problems) -> Panel:
     for n, w in enumerate(problems.items(data.get("balloons"), f"{where}, balloons"), 1):
         panel.words.append(_balloon(w, f"{where}, balloon {n}", problems))
     if "rows" in data:
-        for key in ("scene", "characters", "picture", "focus"):
+        for key in ("name", "scene", "characters", "picture", "focus", "refs"):
             if key in data:
                 problems.add(where, f"holds rows, so it cannot also have `{key}`")
         panel.rows = _rows(data["rows"], where, problems)
         return panel
+    if "name" in data:
+        name = data["name"]
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name):
+            problems.add(where, f"name {name!r} may have only letters, digits, - and _")
+        elif re.fullmatch(r"p\d+-\d+", name, re.IGNORECASE):
+            problems.add(where, f"name '{name}' looks like a position. Use words")
+        else:
+            panel.id = name
+    for n, ref in enumerate(problems.items(data.get("refs"), f"{where}, refs"), 1):
+        panel.refs.append(_text(ref, f"{where}, ref {n}", problems))
     for n, c in enumerate(problems.items(data.get("characters"), f"{where}, characters"), 1):
         spot = f"{where}, character {n}"
         c = (

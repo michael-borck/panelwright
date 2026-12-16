@@ -10,6 +10,11 @@ from pathlib import Path
 from .checks import ComicError, Problems, read_yaml
 
 INCH = 25.4
+# What a comic may set for limn. Server addresses and passwords are left out on purpose: they
+# belong in limn's own file, and this one is kept in git.
+LIMN_SETTINGS = {
+    "loras", "cfg_scale", "steps", "sampler", "scheduler", "ref_mode", "ref_weight", "timeout",
+}  # fmt: skip
 SIZES = {
     "a5": (148.0, 210.0),
     "half-letter": (5.5 * INCH, 8.5 * INCH),
@@ -46,6 +51,12 @@ class Style:
     dpi: int
     min_size: float  # points: words are never made smaller than this to fit
     lettering: dict[str, Lettering]
+    words: str  # starts every prompt
+    negative: str
+    model: str | None  # None leaves the choice to limn's own settings
+    provider: str | None
+    candidates: int
+    settings: dict  # passed to limn as they are
 
 
 def builtin_font(name: str) -> Path:
@@ -75,7 +86,7 @@ def load_style(path: Path) -> Style:
     problems = Problems(path)
     known = {
         "size", "margin", "gutter", "border", "paper", "ink", "page_numbers", "dpi", "min_size",
-        "lettering", "words", "model",
+        "lettering", "words", "negative", "model", "provider", "candidates", "settings",
     }  # fmt: skip
     data = problems.mapping(read_yaml(path) or {}, known, "")
 
@@ -134,7 +145,15 @@ def load_style(path: Path) -> Style:
         dpi=round(number("dpi", 300)),
         min_size=number("min_size", 6),
         lettering=lettering,
+        words=str(data.get("words") or "").strip(),
+        negative=str(data.get("negative") or "").strip(),
+        model=data.get("model"),
+        provider=data.get("provider"),
+        candidates=round(number("candidates", 4)),
+        settings=problems.mapping(data.get("settings") or {}, LIMN_SETTINGS, "settings"),
     )
+    if not 1 <= style.candidates <= 20:
+        problems.add("candidates", "must be from 1 to 20")
     if 2 * style.margin > min(size) - 20:
         problems.add("margin", "leaves less than 20 mm of the page for panels")
     if not 36 <= style.dpi <= 1200:

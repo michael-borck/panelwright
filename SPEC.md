@@ -19,13 +19,17 @@ Make short comics in which a character stays the same from panel to panel and fr
     comics/
       style.yml                  style words, model, page size, fonts, defaults
       characters/<name>/
-        character.yml            description, seed, model, notes
-        ref_front.png  ref_3q.png  ref_profile.png  ref_face.png
+        character.yml            description, seed, model, notes, looks
+        <look>/                  one for each look; without looks, the pictures sit beside character.yml
+          base.png               the first picture, which the views are made from
+          ref_front.png  ref_3q.png  ref_profile.png  ref_back.png  ref_face.png
+        candidates/              pictures not chosen; not kept in git
       issues/<issue>/
         script.yml               pages, rows, panels, words
         candidates/              pictures not chosen; not kept in git
         panels/p01-03.png        the chosen picture
         panels/p01-03.json       the exact settings that made it
+        panels/letter.png        a panel with a name uses it in place of its position
         pages/page-01.png        built; can be remade at any time
         book/<issue>.pdf         built, with <issue>-booklet.pdf beside it
 
@@ -86,6 +90,23 @@ balloons:
 
 Words that do not fit are made smaller, down to `min_size`, and the tool says so. Words that still do not fit are left out, with a warning.
 
+## Panel names
+
+`name: letter` gives a panel a name of its own, and its picture is then `panels/letter.png`. A panel without one uses its page and number, such as `p01-03`, so adding a panel in front of it would give its picture to the wrong panel. Name panels before making their pictures. `page` reports any picture that no panel uses.
+
+## Asking for a picture
+
+A prompt is the style's `words`, then the panel's `scene`, then the description of each character in it.
+
+References go in this order, three at most: one view of each character, then the panel's own `refs`. A ref is the name of another panel, or a picture's path from the project folder. Use it to keep a place the same between panels:
+
+```yaml
+- {name: jelly-1, scene: the jellyfish in the way}
+- {name: jelly-2, scene: the jellyfish half drifted aside, refs: [jelly-1]}
+```
+
+The record beside a chosen picture holds the prompt, model, size, seed, settings, and the path and hash of each reference. It never holds the server's address or password, which stay in limn's own `~/.limn.yaml`. `regenerate` refuses to run if a reference has changed since.
+
 ## Page size
 
 Chosen for each comic when `new` starts it, and kept in `style.yml`. A name or an exact width and height in millimetres both work.
@@ -120,7 +141,7 @@ The style lives in `style.yml`, so trying the other one means changing one file.
 ## Order of work
 
 1. **Pages from placeholders.** Done: `new`, `page` and `book`. Read and check the script, lay out pages, set captions and balloons, make the PDFs. Needs no image model.
-2. **Pictures.** Connect limn's reference images, then build `character`, `panel` and `regenerate`.
+2. **Pictures.** Built: `character`, `panel` and `regenerate`, tried on one character and one panel. Connect limn's reference images, then build `character`, `panel` and `regenerate`.
 3. **Test on two pages.** Pages 1 and 3 of Wake Diver's *The Kittiwake*: a bare face, a full diving kit, and three near-identical panels in a row. Compare the models limn offers, and both styles.
 4. **Finish that comic**, then use the tool on a second game to find what was too particular to the first.
 
@@ -136,8 +157,15 @@ limn 0.5.0 or later is needed for reference images: `generate(prompt, settings, 
 
 One trial on 2026-12-16 gave Qwen-Image-Edit the Wake Diver box painting and asked for the same diver standing on a boat. It took about a minute. The hair, black suit, harness and yellow hose carried over. The painted style did not: the result was flat colour with black outlines, although the prompt asked for airbrushed box art. Keeping the painted look is the thing to solve in step 3.
 
+A second trial the same day used the example's lighthouse keeper, with one picture from each model. The base came from juggernautXL_v9.
+
+- All three kept him recognisable from one reference.
+- Qwen-Image-Edit and FLUX.2 Klein turned him to a three-quarter view on a plain background, and both stayed painted. juggernautXL_v9 kept him facing front and kept the scenery.
+- The base picture's seaside turned up in panels made from it by Qwen and juggernautXL_v9. Panels now use the views first.
+- Klein drew the panel as a printed card with a border and a small logo, perhaps because the style says "box art".
+- Klein's `regenerate` gave exactly the same pixels.
+
 ## Open questions
 
 - Which model keeps a character best: Qwen-Image-Edit, FLUX.2 Klein, or SDXL with a reference.
 - Whether Comic Neue is the right lettering font. It ships with the tool for now, with Patrick Hand for handwriting. Both are under the SIL Open Font License.
-- Whether a panel needs a name of its own. Pictures are found by page and panel number, so adding a panel before a finished one gives its picture to the wrong panel.

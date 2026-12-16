@@ -1,0 +1,9 @@
+# A character can have several looks. Each has its own reference pictures, in a folder beside
+# this file. What is true of every look goes here at the top.
+description: a lighthouse keeper of about sixty, lean, with a short white beard and heavy eyebrows
+seed: 1881
+looks:
+  indoors:
+    description: a navy wool jumper darned at the elbows, grey trousers with braces, thick socks
+  oilskins:
+    description: a long yellow oilskin coat, a yellow sou'wester hat, black rubber boots

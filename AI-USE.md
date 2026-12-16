@@ -19,7 +19,7 @@ The lettering fonts are Comic Neue, by the Comic Neue Project Authors, and Patri
 
 ## How the work is checked
 
-Automated tests cover the script checks, the layout, the lettering and the PDFs. No booklet has been printed on paper yet. Mistakes may remain. If you find one, please [open an issue](https://github.com/michael-borck/panelwright/issues) or send a pull request.
+Automated tests cover the script checks, the layout, the lettering, the PDFs and the record kept for each picture. They use a stand-in for the image model. No booklet has been printed on paper yet. Mistakes may remain. If you find one, please [open an issue](https://github.com/michael-borck/panelwright/issues) or send a pull request.
 
 ## Comics made with Panelwright
 

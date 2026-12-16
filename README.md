@@ -4,7 +4,7 @@ A command-line tool for making comics one panel at a time. Each comic is a plain
 
 It is being made for short pack-in comics to go with new Atari 2600 games, like the ones Atari put in its boxes in the early 1980s.
 
-**Status:** the first step works. Panelwright reads a script, lays out its pages with captions and balloons, and makes the PDFs. It cannot ask for pictures yet, so a panel without one gets a grey placeholder that says what belongs there. The plan is in [`SPEC.md`](SPEC.md).
+**Status:** early. Panelwright reads a script, lays out its pages with captions and balloons, makes the PDFs, and asks limn for pictures. A panel without a picture gets a grey placeholder that says what belongs there. No comic has been finished with it yet. The plan is in [`SPEC.md`](SPEC.md).
 
 ## Try it
 
@@ -22,7 +22,24 @@ To start a comic of your own:
 uv run panelwright new ~/my-comic --size a5 --issue 01
 ```
 
-Then write `issues/01/script.yml`. [`SPEC.md`](SPEC.md) describes what goes in it. To fill a panel by hand, save a picture as `issues/01/panels/p01-03.png` (page 1, panel 3).
+Then write `issues/01/script.yml`. [`SPEC.md`](SPEC.md) describes what goes in it.
+
+## Make the pictures
+
+Set up [limn](https://github.com/michael-borck/limn) first: `~/.limn.yaml` says which server to use. Describe a character in `characters/<name>/character.yml`, as [the example](example/characters/keeper/character.yml) does. Then, inside the project:
+
+```sh
+panelwright character keeper --look oilskins             # a base picture
+panelwright character keeper --look oilskins --view 3q   # a view, made from the base
+panelwright panel p04-01                                 # a panel, made from the view
+panelwright regenerate p04-01                            # again, from its saved settings
+```
+
+Each command makes several candidates and asks which to keep. `--pick 2` chooses later, `--model` tries another model, and `--dry-run` shows the prompt without asking for anything.
+
+To fill a panel by hand, save a picture as `issues/01/panels/p01-03.png` (page 1, panel 3), or by the panel's name if it has one.
+
+## Print
 
 Print the booklet at actual size, double-sided, flipped on the short edge.
 

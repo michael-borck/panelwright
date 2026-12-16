@@ -35,7 +35,9 @@ class Panel:
     picture: str | None = None
     focus: tuple[float, float] = (0.5, 0.5)
     rows: list[Row] = field(default_factory=list)  # a panel that holds rows has no picture
-    id: str = ""
+    refs: list[str] = field(default_factory=list)  # other panels, or pictures in the project
+    id: str = ""  # its own name if it has one, otherwise its position
+    position: str = ""  # page and number, such as p01-03
 
 
 @dataclass

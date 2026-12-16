@@ -21,3 +21,13 @@ lettering:
   caption: {font: comic-neue, size: 8, fill: "#fff7d6"}
   balloon: {font: comic-neue, size: 8, fill: "#ffffff"}
   hand: {font: patrick-hand, size: 9, fill: "#fff7d6"}
+
+# The pictures. limn makes them, using the server and password in its own ~/.limn.yaml.
+# `words` starts every prompt. Panelwright adds all lettering itself, so ask for none.
+words: "1981 vintage video game box art, airbrushed gouache painting, rich saturated colour, no text"
+negative: "text, letters, words, logo, watermark, signature, frame, border, speech balloon, photo"
+# model: the model's name. Without it, limn uses its own default
+# provider: one of the names under `providers` in ~/.limn.yaml
+candidates: 4        # how many pictures to offer each time
+# settings:          # passed to limn as they are: steps, cfg_scale, sampler, scheduler,
+#   steps: 30        # loras, ref_mode, ref_weight, timeout
