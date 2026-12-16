@@ -61,11 +61,24 @@ pages:
 
 A panel can also use a picture that already exists, such as a screenshot or a map drawn by a script, in place of a prompt.
 
+## Page size
+
+Chosen for each comic when `new` starts it, and kept in `style.yml`. A name or an exact width and height in millimetres both work.
+
+| Name | Size | Prints as |
+| --- | --- | --- |
+| `a5` (default) | 148 x 210 mm | A4, folded once, no trimming |
+| `half-letter` | 5.5 x 8.5 in | US Letter, folded once, no trimming |
+| `pack-in` | 5 x 7 in | The size of Atari's 1982 pack-in comics. Needs trimming |
+| `us-comic` | 6.625 x 10.25 in | A standard American comic. Needs A3 or a print shop |
+
+Choose the size before making pictures. Layouts are shares of the page, so changing it later still works, but panels change shape and some pictures will be cropped more.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `new` | Starts a comic project |
+| `new` | Starts a comic project, with `--size` for the page size |
 | `character` | Makes a base picture, then each reference view from that picture. Any view can be picked or made again |
 | `panel` | Builds the prompt from style, character and scene, passes at most three references, makes several candidates, records the pick |
 | `page` | Lays out pages with borders, gutters, captions and balloons. Panels with no picture get a labelled placeholder |
@@ -94,10 +107,11 @@ These are in the RetroVerse projects folder.
 - `county-seat/tools/make_extras.py`: the code that made an eight-page comic PDF of painted panels with captions.
 - `last-spur/COMICS.md` and `many-worlds/docs/comics.md`: plans for later comics.
 
-limn's reference-image support (`generate(prompt, settings, refs=[bytes, ...])`) was written but not yet released on 2026-12-16. Step 2 depends on it.
+limn 0.5.0 or later is needed for reference images: `generate(prompt, settings, refs=[bytes, ...])`.
+
+One trial on 2026-12-16 gave Qwen-Image-Edit the Wake Diver box painting and asked for the same diver standing on a boat. It took about a minute. The hair, black suit, harness and yellow hose carried over. The painted style did not: the result was flat colour with black outlines, although the prompt asked for airbrushed box art. Keeping the painted look is the thing to solve in step 3.
 
 ## Open questions
 
-- Page size: 4.75 x 6.5 inches fits inside the 5 x 6⅔ inch box. 5.5 x 8.5 inches folds from Letter paper with no trimming.
 - Which model keeps a character best: Qwen-Image-Edit, FLUX.2 Klein, or SDXL with a reference.
 - Which comic lettering font, with a licence that allows it to be shipped.
