@@ -130,6 +130,15 @@ def book(
 COUNT = typer.Option(None, "--count", "-c", min=1, max=20, help="How many pictures to make.")
 MODEL = typer.Option(None, "--model", "-m", help="Use this model in place of the usual one.")
 SEED = typer.Option(None, "--seed", min=0, help="Start from this seed.")
+CHANGE = typer.Option(
+    None, help="Alter one thing in the chosen picture, such as 'make the hat red'."
+)
+FROM = typer.Option(
+    None, "--from", help="With --change: work on this candidate, not the chosen picture."
+)
+REF = typer.Option(
+    None, help="With --change: a picture to copy from. The words can call it picture 2."
+)
 PICK = typer.Option(None, "--pick", help="Keep this candidate. Makes nothing new.")
 DRY = typer.Option(False, "--dry-run", help="Show what would be asked for, and stop.")
 PANEL = typer.Argument(help="The panel's name, or its position such as p01-03.")
@@ -145,25 +154,36 @@ def character(
     count: int | None = COUNT,
     model: str | None = MODEL,
     seed: int | None = SEED,
+    change: str | None = CHANGE,
+    start: int | None = FROM,
+    ref: list[Path] | None = REF,
     pick: int | None = PICK,
     dry_run: bool = DRY,
     project: Path | None = PROJECT,
 ) -> None:
     """Make a character's base picture, then each reference view from it."""
+    _only_with_change(change, start, ref)
     comic = Project.find(project)
     who = load_look(comic.root, name, look)
     if view is None:
         if who.picture(BASE).is_file():
-            if pick is not None:
-                raise ComicError("there is a base picture already, so say which --view to pick for")
+            if pick is not None or change is not None:
+                raise ComicError("there is a base picture already, so say which --view you mean")
             for v in (BASE, *VIEWS):
-                typer.echo(f"{v:8} {'made' if who.picture(v).is_file() else '-'}")
+                state = "made" if who.picture(v).is_file() else "-"
+                if v != BASE and pictures.is_stale(who.picture(v), who.picture(BASE)):
+                    state = "made from an older base picture"
+                typer.echo(f"{v:8} {state}")
             typer.echo("Say which to make with --view")
             return
         view = BASE
     style = comic.style()
-    order = pictures.order_view(who, view, style)
     folder = comic.root / "characters" / name / "candidates" / (who.look or "") / view
+    if change is not None and pick is None:
+        order = _change(change, folder, who.picture(view), start, ref)
+        order = replace(order, model=who.model, seed=who.seed)
+    else:
+        order = pictures.order_view(who, view, style)
     _offer(order, style, comic, folder, who.picture(view), count, model, seed, pick, dry_run)
 
 
@@ -175,11 +195,15 @@ def panel(
     count: int | None = COUNT,
     model: str | None = MODEL,
     seed: int | None = SEED,
+    change: str | None = CHANGE,
+    start: int | None = FROM,
+    ref: list[Path] | None = REF,
     pick: int | None = PICK,
     dry_run: bool = DRY,
     project: Path | None = PROJECT,
 ) -> None:
     """Make candidate pictures for a panel, and keep the one you choose."""
+    _only_with_change(change, start, ref)
     comic = Project.find(project)
     style, folder = comic.style(), comic.issue(issue)
     script = load_script(folder / "script.yml")
@@ -189,7 +213,10 @@ def panel(
     if pick is not None:
         _pick(candidates, pick, target)
         return
-    order = pictures.order_panel(found.panel, found.rect, script, style, comic, folder)
+    if change is not None:
+        order = _change(change, candidates, target, start, ref)
+    else:
+        order = pictures.order_panel(found.panel, found.rect, script, style, comic, folder)
     _offer(order, style, comic, candidates, target, count, model, seed, None, dry_run)
 
 
@@ -222,6 +249,25 @@ def _find_panel(script: Script, name: str, style: Style) -> Placed:
                 return item
     ids = ", ".join(item.id for p in script.pages for item in p.panels())
     raise ComicError(f"there is no panel '{name}'. The script has: {ids}")
+
+
+def _only_with_change(change: str | None, start: int | None, refs: list[Path] | None) -> None:
+    if change is None and (start is not None or refs):
+        raise ComicError("--from and --ref go with --change")
+
+
+def _change(
+    change: str, folder: Path, target: Path, start: int | None, refs: list[Path] | None
+) -> pictures.Order:
+    if start is not None:
+        source = folder / f"{start}.png"
+        if not source.is_file():
+            raise ComicError(f"there is no candidate {start} in {folder}")
+    elif target.is_file():
+        source = pictures.as_candidate(folder, target)
+    else:
+        raise ComicError(f"there is no {target} to change yet. Pick one, or say --from")
+    return pictures.order_change(change, source, [r.resolve() for r in refs or []], None, None)
 
 
 def _offer(

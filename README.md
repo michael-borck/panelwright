@@ -37,6 +37,15 @@ panelwright regenerate p04-01                            # again, from its saved
 
 Each command makes several candidates and asks which to keep. `--pick 2` chooses later, `--model` tries another model, and `--dry-run` shows the prompt without asking for anything.
 
+To alter one thing in a picture you have chosen, use `--change`, on a character or a panel:
+
+```sh
+panelwright character keeper --look oilskins --view base --change "Make his hat red"
+panelwright panel p04-01 --from 3 --ref hat.png --change "Give him the hat in picture 2"
+```
+
+`--from` works on a candidate in place of the chosen picture, so a change can be made in steps. `--ref` adds a picture to copy from. The picture being changed is picture 1.
+
 To fill a panel by hand, save a picture as `issues/01/panels/p01-03.png` (page 1, panel 3), or by the panel's name if it has one.
 
 ## Print

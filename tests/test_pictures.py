@@ -154,6 +154,15 @@ def test_base_then_view_from_it(comic, limn):
     assert "which --view" in run(comic, "character", "ann", "--look", "coat", "--pick", 1).output
 
 
+def test_a_face_is_asked_for_without_the_clothes(comic, limn):
+    folder = comic / "characters/ann/coat"
+    folder.mkdir()
+    (folder / "base.png").write_bytes(png())
+    good(run(comic, "character", "ann", "--look", "coat", "--view", "face", "--count", 1))
+    prompt = limn.calls[0]["prompt"]
+    assert "close portrait" in prompt and "red coat" not in prompt
+
+
 def test_character_mistakes(comic):
     for args, said in (
         (["bob"], "no character 'bob'"),
@@ -277,3 +286,66 @@ def test_secrets_cannot_go_in_the_style_file(comic):
     path.write_text("settings: {password: x}")
     with pytest.raises(ComicError, match="unknown key 'password'"):
         load_style(path)
+
+
+# Changing one thing
+
+
+def test_change_alters_the_chosen_picture_and_marks_old_views(comic, limn):
+    coat = ("character", "ann", "--look", "coat")
+    assert "to change yet" in run(comic, *coat, "--view", "base", "--change", "a red hat").output
+    good(run(comic, *coat, "--count", 1))
+    good(run(comic, *coat, "--view", "base", "--pick", 1))
+    good(run(comic, *coat, "--view", "front", "--count", 1))
+    good(run(comic, *coat, "--view", "front", "--pick", 1))
+    assert "older base" not in good(run(comic, *coat))
+
+    good(run(comic, *coat, "--view", "base", "--change", "a red hat", "--seed", 50, "--count", 1))
+    call, folder = limn.calls[-1], comic / "characters/ann/candidates/coat/base"
+    assert call["prompt"].startswith("A red hat. Keep everything else")
+    assert "red coat" not in call["prompt"]
+    assert call["refs"] == [(folder / "1.png").read_bytes()]
+    good(run(comic, *coat, "--view", "base", "--pick", 2))
+
+    # The record points at the candidate, so it still holds now the base is a new picture.
+    ref = json.loads((comic / "characters/ann/coat/base.json").read_text())["refs"][0]["path"]
+    assert ref == "characters/ann/candidates/coat/base/1.png"
+    assert "front    made from an older base" in good(run(comic, *coat))
+
+
+def test_change_works_on_a_panel(comic, limn):
+    assert "to change yet" in run(comic, "panel", "hello", "--change", "at night").output
+    good(run(comic, "panel", "hello", "--count", 1))
+    good(run(comic, "panel", "hello", "--pick", 1))
+    good(run(comic, "panel", "hello", "--change", "at night", "--count", 1))
+    assert limn.calls[-1]["prompt"].startswith("At night.")
+
+
+def test_change_can_start_from_a_candidate_and_copy_from_a_picture(comic, limn):
+    coat = ("character", "ann", "--look", "coat", "--view", "base")
+    good(run(comic, "character", "ann", "--look", "coat", "--count", 2))
+    folder, face = comic / "characters/ann/candidates/coat/base", comic / "face.png"
+    face.write_bytes(png("#ff0000"))
+    good(
+        run(comic, *coat, "--from", 2, "--ref", face, "--change", "face of picture 2", "--count", 1)
+    )
+    assert limn.calls[-1]["refs"] == [(folder / "2.png").read_bytes(), face.read_bytes()]
+    assert "Keep everything else in picture 1" in limn.calls[-1]["prompt"]
+    assert not (comic / "characters/ann/coat/base.png").exists()
+    assert "go with --change" in run(comic, *coat, "--from", 2).output
+    assert "no candidate 9" in run(comic, *coat, "--from", 9, "--change", "x").output
+
+
+def test_a_server_short_of_memory_is_asked_once_more(comic, limn, monkeypatch):
+    said = ["You ran out of memory on your GPU"]
+
+    def ask(*args, **kwargs):
+        if said:
+            raise pictures.ProviderError(said.pop())
+        return limn(*args, **kwargs)
+
+    monkeypatch.setattr(pictures, "generate", ask)
+    out = good(run(comic, "character", "ann", "--look", "coat", "--count", 1))
+    assert "ran out of memory at" in out
+    said += ["out of memory", "out of memory"]
+    assert "out of memory" in run(comic, "panel", "hello", "--count", 1).output

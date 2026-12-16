@@ -6,6 +6,41 @@ A first draft, 2026-12-16. Anything here can change.
 
 Make short comics in which a character stays the same from panel to panel and from issue to issue, and make them repeatable: every page can be rebuilt from files kept in git.
 
+## Where it is heading
+
+A desktop app, in the spirit of Cartwright, in which a person makes a whole comic without a chat assistant or a command line. The commands come first because the app will use the same code. Decided by Michael on 2026-12-16.
+
+The app, in the order a person meets it:
+
+1. **Story.** Type a story, paste one or open a file. A language model proposes pages, panels, scenes and words. The person edits them. The words they wrote are kept exactly, and the app shows any that changed.
+2. **Cast.** Describe the characters, and the things that must look the same each time. See candidates, pick one, then make the views from it.
+3. **Pages.** Choose a layout, drag the gutters, move captions and balloons and aim their tails, on the real page.
+4. **Pictures.** Make candidates for a panel, pick one, or ask for one change to it. Pictures are made in a queue, so the person can carry on.
+5. **Book.** Read it, then save the PDFs.
+
+How it would be built: `panelwright serve`, a local web page over the code that exists, then a Tauri window round it. limn's desktop app already works this way. Cartwright is all TypeScript, so its shell can be copied but not its insides.
+
+The story step needs a language model, which nothing here uses yet. It would be the person's own choice of provider, as limn does for pictures, and the app has to work without one for somebody who writes the script themselves.
+
+## What making the first comic has taught
+
+Each of these was done by a person or a chat assistant, and the app has to do it or help with it.
+
+| Lesson | What the app needs |
+| --- | --- |
+| A draft's scenes make no sense alone, so the first pictures would have been wrong | Rewrite scenes when the story is split into panels, then run `check` |
+| A style line that suits a wreck turned a woman diver into a pin-up | Try the style on the cast before any panel, with tested styles to choose from. Reject and say why |
+| Describing a look too strongly ("sunburnt", "weathered") made her look hurt | Change a few words and compare with the last try, side by side |
+| The harpoon gun was different in every panel | Things need reference pictures, as characters do |
+| The base picture's background turned up in the panels | Make the views before the panels, and say so |
+| Asking for a face while describing boots got a whole figure | Describe only what the view shows |
+| Her lamp, rag, slate and watch came out on the opposite sides to her sheet, and nobody noticed until the back view | Show the description as a checklist beside each candidate |
+| Near-identical panels work when the later ones are made from the first | An "ask for one change" button on a picture |
+| Swapping her mask in one go gave gas masks and brass helmets. Taking it off, putting her own face in, then adding a new mask worked | Let a change start from any candidate, copy from another picture, and be undone (`--change`, `--from`, `--ref`) |
+| The server ran out of memory when the prompt changed, then managed the same request | Ask once more, and say so |
+| One model was better at paint and another at following instructions | Remember a model for each comic, and allow another for one panel |
+| Changing models on the server cost up to two minutes each time | Queue the work one model at a time |
+
 ## Rules
 
 1. **limn is the only image engine**, called through its Python API. Panelwright passes on a model name, settings and reference images. It knows nothing about SwarmUI, IP-Adapter or how a given model takes a reference.

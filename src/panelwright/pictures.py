@@ -11,8 +11,10 @@ import json
 import math
 import random
 import shutil
+import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 import limn
@@ -73,9 +75,34 @@ def order_view(look: Look, view: str, style: Style) -> Order:
     base = look.picture(BASE)
     if not base.is_file():
         raise ComicError(f"{look.label} has no base picture yet, and the views are made from it")
+    if view == "face":
+        # Describing boots and pockets makes a model step back to show them. The reference has them.
+        same = "The same character as in the reference picture: same face, hair and collar"
+        prompt = _sentences(style.words, VIEWS[view], same, plain)
+        return Order(prompt, size, [base], look.model, look.seed)
     same = "The same character as in the reference picture: same face, hair, build and clothes"
     prompt = _sentences(style.words, same, look.description, VIEWS[view], plain)
     return Order(prompt, size, [base], look.model, look.seed)
+
+
+def order_change(
+    change: str, source: Path, refs: list[Path], model: str | None, seed: int | None
+) -> Order:
+    """Alter one thing in a picture. The scene is left out, or the model draws it afresh.
+
+    `refs` are for the change to copy from. Its words call them picture 2 and picture 3."""
+    if not change.strip():
+        raise ComicError("say what to change")
+    if len(refs) >= MOST_REFS:
+        raise ComicError(f"{MOST_REFS - 1} pictures to copy from is the most")
+    for ref in refs:
+        if not ref.is_file():
+            raise ComicError(f"there is no picture {ref}")
+    which = "picture 1" if refs else "the reference picture"
+    keep = f"Keep everything else in {which} exactly as it is"
+    with Image.open(source) as image:
+        size = image.size
+    return Order(_sentences(change, keep), size, [source, *refs], model, seed)
 
 
 def order_panel(
@@ -221,7 +248,7 @@ def make(
     folder.mkdir(parents=True, exist_ok=True)
     for seed in range(first, first + count):
         try:
-            images = generate(wanted["prompt"], {**settings, "seed": seed}, refs=refs or None)
+            images = _ask(wanted["prompt"], {**settings, "seed": seed}, refs or None)
         except (ProviderError, ValueError) as e:
             raise ComicError(f"limn could not make the picture: {e}") from None
         if not images:
@@ -235,6 +262,19 @@ def make(
             "picture_sha256": _hash(data),
         }
         yield _keep(folder, data, record)
+
+
+def _ask(prompt: str, settings: dict, refs: list[bytes] | None) -> list:
+    """Ask limn, and once more if the server was short of memory, which changing models can cause."""
+    try:
+        return generate(prompt, settings, refs=refs)
+    except ProviderError as e:
+        if "out of memory" not in str(e).lower():
+            raise
+        # Said aloud, because whoever runs the server will want to know.
+        now = datetime.now().astimezone().strftime("%H:%M:%S %z")
+        print(f"Note: the server ran out of memory at {now}. Asking again: {e}", file=sys.stderr)
+    return generate(prompt, settings, refs=refs)
 
 
 def _as_png(data: bytes) -> bytes:
@@ -284,6 +324,28 @@ def choose(folder: Path, number: int, target: Path) -> None:
     record.unlink(missing_ok=True)  # it would describe the old picture
     if source.with_suffix(".json").is_file():
         shutil.copyfile(source.with_suffix(".json"), record)
+
+
+def as_candidate(folder: Path, target: Path) -> Path:
+    """The candidate a chosen picture came from, which stays put when another is chosen."""
+    data = target.read_bytes()
+    for n in numbers(folder):
+        if (folder / f"{n}.png").read_bytes() == data:
+            return folder / f"{n}.png"
+    folder.mkdir(parents=True, exist_ok=True)
+    record = target.with_suffix(".json")
+    number = _keep(folder, data, read_record(record) if record.is_file() else None)
+    return folder / f"{number}.png"
+
+
+def is_stale(view: Path, base: Path) -> bool:
+    """Whether a view was made from a base picture that has since been replaced."""
+    record = view.with_suffix(".json")
+    if not (view.is_file() and base.is_file() and record.is_file()):
+        return False
+    used = {ref["path"]: ref["sha256"] for ref in read_record(record)["refs"]}
+    made_from = [sha for path, sha in used.items() if Path(path).name == base.name]
+    return bool(made_from) and _hash(base.read_bytes()) not in made_from
 
 
 def read_record(path: Path) -> dict:

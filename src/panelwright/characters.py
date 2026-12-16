@@ -13,7 +13,7 @@ VIEWS = {
     "3q": "full figure, standing, turned three-quarters to one side",
     "profile": "full figure, standing, seen exactly from the side",
     "back": "full figure, standing, seen from behind",
-    "face": "head and shoulders, seen from the front",
+    "face": "a close portrait seen from the front, the head and shoulders filling the whole picture",
 }
 
 
