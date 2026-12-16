@@ -368,6 +368,44 @@ def test_the_key_is_kept_safe(app, service, tmp_path):  # noqa: F811
         assert app.post("/api/helper", json=bad).status_code == 400
 
 
+def test_another_service_with_anthropics_format(monkeypatch):
+    """It gets its own key in both headers, none of Anthropic's extras, and never the person's
+    Anthropic sign-in."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-theirs")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "token-theirs")
+    sent = []
+
+    def refuse(request):
+        sent.append(request)
+        return httpx2.Response(400, json={"error": {"message": "no"}})
+
+    real = anthropic.Anthropic
+
+    def client(**given):
+        http = httpx2.Client(transport=httpx2.MockTransport(refuse))
+        return real(**given | {"http_client": http, "max_retries": 0})
+
+    monkeypatch.setattr(helper.anthropic, "Anthropic", client)
+    old = helper.Settings(level="write", key="sk-first")
+    new = {"address": "https://a.example/api/v1/", "model": "m"}
+    settings = helper.change(old, new)
+    assert settings.key == "" and settings.address == "https://a.example/api"
+    for key in ("", "mine"):
+        with pytest.raises(ComicError):
+            helper.ask(helper.change(settings, {"key": key}), "sys", "user", helper.PLAN)
+        headers, body = sent[-1].headers, json.loads(sent[-1].content)
+        assert str(sent[-1].url).startswith("https://a.example/api/v1/messages")
+        assert headers["authorization"] == f"Bearer {key or 'none'}"
+        assert headers["x-api-key"] == (key or "none")
+        assert "theirs" not in str(headers.raw) and "anthropic-beta" not in headers
+        assert not {"output_config", "fallbacks"} & set(body)
+        assert "matching this schema" in body["system"]
+    assert helper.change(settings, {"address": "https://api.anthropic.com/v1"}).official
+    assert helper.change(settings, {"provider": "openai"}).address == ""
+    with pytest.raises(ComicError, match="choose a model"):
+        helper.ask(helper.change(settings, {"model": ""}), "sys", "user")
+
+
 def test_anthropic_is_asked_in_its_own_way(monkeypatch):
     sent = []
 

@@ -56,7 +56,12 @@ The Story tab splits a story in one of two ways. You see the result before it be
 
 Off by default, and nothing is sent while it is off. There are three levels: `tutor` answers questions about your comic, `suggest` also proposes a scene for a panel, and `write` also splits a story.
 
-Bring your own model: Anthropic, or any service with the OpenAI chat format, such as a model in Ollama on your own computer. For Anthropic, run `ant auth login` or add an API key. The app says where your words will go beside each button that sends them. A key is forgotten when Panelwright stops unless you ask it to remember. Then it is kept in `~/.panelwright.yaml`, which only you can read, and never in a comic. If Claude declines a request, Anthropic may answer it with another Claude model.
+Bring your own model. There are two kinds, each with an address, a model and an optional key, which is sent as a bearer token:
+
+- **OpenAI compatible:** OpenAI, OpenRouter, Ollama, LM Studio and many others.
+- **Anthropic compatible:** Anthropic itself, or any service with the same format. For Anthropic itself, run `ant auth login` or add an API key.
+
+An address with a key must start with `https://`, unless it is on this computer. The app says where your words will go beside each button that sends them. A key is forgotten when Panelwright stops unless you ask it to remember. Then it is kept in `~/.panelwright.yaml`, which only you can read, and never in a comic. If Claude declines a request, Anthropic may answer it with another Claude model.
 
 A small model can split a short story, but its scenes need more editing.
 

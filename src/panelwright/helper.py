@@ -35,8 +35,8 @@ FALLBACK = {"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fab
 @dataclass(frozen=True)
 class Settings:
     level: str = "off"
-    provider: str = "anthropic"  # or "openai", for any server with that chat format
-    address: str = ""  # for "openai" only
+    provider: str = "anthropic"  # the format the service speaks. The other is "openai"
+    address: str = ""  # empty is Anthropic's own, for that format
     model: str = ""
     key: str = ""
     remember: bool = False  # whether the key is written down
@@ -45,11 +45,17 @@ class Settings:
         """For the app's page, which is told that there is a key but never what it is."""
         shown = asdict(self)
         shown["key"] = bool(self.key)
-        return {**shown, "levels": LEVELS, "usual": USUAL, "goes_to": self.goes_to}
+        more = {"usual": USUAL, "goes_to": self.goes_to, "official": self.official}
+        return {**shown, "levels": LEVELS, **more}
 
     @property
     def goes_to(self) -> str:
-        return ANTHROPIC if self.provider == "anthropic" else self.address
+        return self.address or (ANTHROPIC if self.provider == "anthropic" else "")
+
+    @property
+    def official(self) -> bool:
+        """Anthropic itself, which has extras that others with its format may refuse."""
+        return self.provider == "anthropic" and not self.address
 
 
 def place() -> Path:
@@ -82,7 +88,7 @@ def check(settings: Settings) -> Settings:
     if settings.level not in LEVELS or settings.provider not in ("anthropic", "openai"):
         raise ComicError("unknown level or kind of service")
     address = settings.address.strip().rstrip("/")
-    if settings.provider == "openai" and address:
+    if address:
         try:
             parts = urlsplit(address)
             host = parts.hostname
@@ -94,6 +100,10 @@ def check(settings: Settings) -> Settings:
             raise ComicError("the address should have no password, ? or # in it")
         if parts.scheme == "http" and host not in LOCAL and settings.key:
             raise ComicError("use https:// with a key, or anyone on the way could read the key")
+        if settings.provider == "anthropic":
+            address = address.removesuffix("/messages").removesuffix("/v1")  # added when asking
+            if address == ANTHROPIC:
+                address = ""
     return replace(
         settings, address=address, model=settings.model.strip(), key=settings.key.strip()
     )
@@ -102,13 +112,12 @@ def check(settings: Settings) -> Settings:
 def change(old: Settings, new: dict) -> Settings:
     """Settings with some changed. A key is for one service, so it does not follow to another."""
     known = {k: v for k, v in new.items() if k in Settings.__dataclass_fields__ and v is not None}
-    settings = replace(old, **known)
-    moved = settings.goes_to.strip().rstrip("/") != old.goes_to or settings.provider != old.provider
-    if moved and "key" not in known:
-        settings = replace(settings, key="")
-    if settings.provider != old.provider and "model" not in known:
-        settings = replace(settings, model="")
-    return check(settings)
+    other = known.get("provider", old.provider) != old.provider
+    if other:
+        known = {"address": "", "model": "", **known}
+    settings = check(replace(old, key="", **{k: v for k, v in known.items() if k != "key"}))
+    moved = other or settings.goes_to != old.goes_to
+    return check(replace(settings, key=known.get("key", "" if moved else old.key)))
 
 
 # Asking
@@ -138,50 +147,77 @@ def ask(settings: Settings, system: str, user: str, schema: dict | None = None) 
 
 
 def _anthropic(settings: Settings) -> anthropic.Anthropic:
-    # Without a key here, the package looks for one in the environment or an `ant auth login`.
-    # The address is fixed, as the app tells the person where their words go.
+    if settings.official:
+        # Without a key here, the package looks for one in the environment or an `ant auth login`.
+        return anthropic.Anthropic(
+            api_key=settings.key or None, base_url=ANTHROPIC, timeout=TIMEOUT, max_retries=2
+        )
+    # Never without one elsewhere, or the person's own Anthropic key would be sent to a stranger.
+    # Services differ in which header they read, so a key goes in both.
+    key = settings.key or "none"
     return anthropic.Anthropic(
-        api_key=settings.key or None, base_url=ANTHROPIC, timeout=TIMEOUT, max_retries=2
+        api_key=key,
+        base_url=settings.address,
+        default_headers={"x-api-key": key, "Authorization": f"Bearer {key}"},
+        timeout=TIMEOUT,
+        max_retries=2,
     )
 
 
 def _explained(settings: Settings, work: Callable):
-    model = settings.model or USUAL
+    who = "Anthropic" if settings.official else settings.address
+    model = _model(settings)
     try:
         return work()
     except anthropic.AuthenticationError:
-        raise ComicError("Anthropic did not accept the key. Check it on the AI help tab") from None
+        raise ComicError(f"{who} did not accept the key. Check it on the AI help tab") from None
     except anthropic.PermissionDeniedError:
-        raise ComicError(f"this key may not use {model}") from None
+        raise ComicError(f"this key may not use {model or who}") from None
     except anthropic.NotFoundError:
-        raise ComicError(f"Anthropic has no model called '{model}'") from None
+        if settings.official:
+            raise ComicError(f"Anthropic has no model called '{model}'") from None
+        raise ComicError(
+            f"{who} does not have that. Check the address, and type the model's name if it cannot "
+            "list them"
+        ) from None
     except anthropic.RateLimitError:
-        raise ComicError("Anthropic is limiting this key. Wait a minute and try again") from None
+        raise ComicError(f"{who} is limiting this key. Wait a minute and try again") from None
     except anthropic.APIStatusError as e:
-        raise ComicError(f"Anthropic returned an error: {e.message}") from None
+        raise _Refused(e.status_code, e.message) from None
     except anthropic.APIConnectionError:
-        raise ComicError("Anthropic could not be reached. Is this computer online?") from None
+        raise ComicError(f"{who} could not be reached") from None
     except (anthropic.AnthropicError, TypeError) as e:
-        if "auth" in str(e).lower():
+        if settings.official and "auth" in str(e).lower():
             raise ComicError("there is no key yet. Add one on the AI help tab") from None
-        raise ComicError(f"Anthropic's answer could not be used: {e}") from None
+        raise ComicError(f"the answer from {who} could not be used: {e}") from None
+
+
+def _model(settings: Settings) -> str:
+    return settings.model or (USUAL if settings.official else "")
 
 
 def _ask_anthropic(settings: Settings, system: str, user: str, schema: dict | None) -> str:
-    model = settings.model or USUAL
-    extra: dict = {"output_config": {}}
-    if "haiku-4" not in model and "sonnet-4-5" not in model:
-        extra["output_config"]["effort"] = "medium"
-    if schema:
-        extra["output_config"]["format"] = {"type": "json_schema", "schema": schema}
-    if model in FALLBACK:
-        extra |= {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+    model = _model(settings)
+    if not model:
+        raise ComicError("choose a model on the AI help tab first")
+    extra: dict = {}
+    if settings.official:
+        extra["output_config"] = {}
+        if "haiku-4" not in model and "sonnet-4-5" not in model:
+            extra["output_config"]["effort"] = "medium"
+        if schema:
+            extra["output_config"]["format"] = {"type": "json_schema", "schema": schema}
+        if model in FALLBACK:
+            extra |= {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+    elif schema:
+        system = _with_schema(system, schema)
 
     def work():
         with _anthropic(settings) as client:
+            # Smaller models elsewhere may refuse a limit above what they can write.
             with client.beta.messages.stream(
                 model=model,
-                max_tokens=64000,
+                max_tokens=64000 if settings.official else 16000,
                 system=system,
                 messages=[{"role": "user", "content": user}],
                 **extra,
@@ -194,6 +230,10 @@ def _ask_anthropic(settings: Settings, system: str, user: str, schema: dict | No
     if reply.stop_reason == "max_tokens":
         raise ComicError("the answer was cut off before its end. Try a shorter story")
     return _some("".join(b.text for b in reply.content if b.type == "text"))
+
+
+def _with_schema(system: str, schema: dict) -> str:
+    return f"{system}\n\nReply with JSON only, matching this schema:\n{json.dumps(schema)}"
 
 
 def _some(text: object) -> str:
@@ -236,7 +276,7 @@ def _ask_openai(settings: Settings, system: str, user: str, schema: dict | None)
     if not settings.model:
         raise ComicError("choose a model on the AI help tab first")
     if schema:
-        system += "\n\nReply with JSON only, matching this schema:\n" + json.dumps(schema)
+        system = _with_schema(system, schema)
     body = {
         "model": settings.model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],

@@ -501,7 +501,9 @@ function StoryFile(issue) {
 
 const LEVELS = { off: ['Off', 'Nothing is ever sent.'], tutor: ['Tutor', 'Answers questions about your comic. It never writes any of it.'],
   suggest: ['Suggest', 'Also suggests a scene for a panel, for you to use or not.'], write: ['Write', 'Also plans the pages and writes the scenes from your story. Your words stay yours, and any it changed are marked.'] };
-const SERVICES = [['OpenAI', 'https://api.openai.com/v1'], ['OpenRouter', 'https://openrouter.ai/api/v1'], ['Ollama, on this computer', 'http://localhost:11434/v1'], ['LM Studio, on this computer', 'http://localhost:1234/v1']];
+const SERVICES = {
+  openai: [['OpenAI', 'https://api.openai.com/v1'], ['OpenRouter', 'https://openrouter.ai/api/v1'], ['Ollama, on this computer', 'http://localhost:11434/v1'], ['LM Studio, on this computer', 'http://localhost:1234/v1']],
+  anthropic: [['Anthropic', ''], ['Ollama, on this computer', 'http://localhost:11434']] };
 
 function Helper() {
   const now = state.helper, set = values => call('POST', '/api/helper', values), other = now.provider === 'openai';
@@ -511,17 +513,18 @@ function Helper() {
     h('div', { class: 'card' }, h('h2', {}, 'AI help with the story'),
       h('p', { class: 'muted' }, 'Panelwright works without it. This is separate from the models that make pictures.'),
       h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'How much help' }, now.levels.map(l => h('button', { role: 'radio', 'aria-checked': String(l === now.level), 'data-key': `level-${l}`, onclick: () => change({ level: l }) }, h('strong', {}, LEVELS[l][0]), h('span', {}, LEVELS[l][1]))))),
-    now.level !== 'off' && h('div', { class: 'card' }, h('h2', {}, 'Whose model'),
-      h('div', { class: 'chips' }, h('button', { 'aria-pressed': String(!other), onclick: () => change({ provider: 'anthropic' }) }, 'Anthropic (Claude)'), h('button', { 'aria-pressed': String(other), onclick: () => change({ provider: 'openai' }) }, 'Another service, or my own computer')),
-      other && h('div', { class: 'chips' }, SERVICES.map(([name, address]) => h('button', { 'aria-pressed': String(now.address === address), onclick: () => change({ address }) }, name))),
-      other && field('address', now.address, { label: 'Address', single: true, save: address => set({ address }), hint: 'Any service with the OpenAI chat format.' }),
+    now.level !== 'off' && h('div', { class: 'card' }, h('h2', {}, 'Your model'),
+      h('div', { class: 'chips' }, h('button', { 'aria-pressed': String(!other), onclick: () => change({ provider: 'anthropic' }) }, 'Anthropic compatible'), h('button', { 'aria-pressed': String(other), onclick: () => change({ provider: 'openai' }) }, 'OpenAI compatible')),
+      h('div', { class: 'chips' }, SERVICES[now.provider].map(([name, address]) => h('button', { 'aria-pressed': String(now.address === address), onclick: () => change({ address }) }, name))),
+      field('address', now.address, { label: other ? 'Address' : 'Address (empty for Anthropic itself)', single: true, save: address => set({ address }),
+        hint: other ? 'Choose one above, or type the address of any other. It often ends in /v1.' : 'Choose one above, or type the address of any other service with this format.' }),
       h('label', { class: 'field' }, now.key ? 'Key (there is one)' : 'Key', h('input', { type: 'password', autocomplete: 'off', 'data-key': 'key', value: drafts.key || '', placeholder: now.key ? 'Type another to replace it' : '', oninput: e => { const was = !!(drafts.key || '').trim(); drafts.key = e.target.value; if (was !== !!e.target.value.trim()) draw(); } })),
       h('div', { class: 'row' },
         key && h('button', { class: 'primary small', onclick: () => act('helper', async () => { await set({ key }); delete drafts.key; }) }, 'Use this key'),
         now.key && h('button', { class: 'small', onclick: () => change({ key: '' }) }, 'Forget the key'),
         h('label', { class: 'row muted' }, h('input', { type: 'checkbox', checked: now.remember, 'data-key': 'remember', onchange: e => act('helper', () => set({ remember: e.target.checked })) }), 'Remember it after Panelwright closes')),
-      h('p', { class: 'muted' }, other ? 'A model on your own computer usually needs no key.' : 'Leave it empty to use a sign-in already on this computer, from `ant auth login` or ANTHROPIC_API_KEY. Use is billed to your own Anthropic account.', ' A remembered key is kept in .panelwright.yaml in your home folder, which only you can read, and never in a comic.'),
-      field('model', now.model, { label: other ? 'Model' : `Model (empty for ${now.usual})`, single: true, save: model => set({ model }) }),
+      h('p', { class: 'muted' }, !now.official ? 'Sent as a bearer token. A model on your own computer usually needs no key, unless you put one in front of it.' : 'Leave it empty to use a sign-in already on this computer, from `ant auth login` or ANTHROPIC_API_KEY. Use is billed to your own Anthropic account.', ' A remembered key is kept in .panelwright.yaml in your home folder, which only you can read, and never in a comic.'),
+      field('model', now.model, { label: !now.official ? 'Model' : `Model (empty for ${now.usual})`, single: true, save: model => set({ model }) }),
       h('div', { class: 'row' }, h('button', { class: 'small', disabled: busy.has('find'), onclick: () => act('find', async () => { await saveAll(); found = (await call('GET', '/api/helper/models')).models; if (!found.length) toast('It offers no models.'); }) }, 'Find models'),
         found.length > 0 && h('select', { 'aria-label': 'Models found', 'data-key': 'found', onchange: e => act('helper', () => set({ model: e.target.value })) }, h('option', { value: '', selected: !found.includes(now.model), disabled: true }, 'Choose one'), found.map(m => h('option', { value: m, selected: m === now.model }, m))),
         h('button', { class: 'small', disabled: busy.has('test'), onclick: () => act('test', async () => { await saveAll(); const r = await call('POST', '/api/helper/test'); toast(`It works. The model said: ${r.reply}`); }) }, busy.has('test') ? 'Trying…' : 'Try it')))].filter(Boolean);
