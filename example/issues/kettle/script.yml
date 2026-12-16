@@ -1,0 +1,56 @@
+# A four-page example: every panel is still a placeholder.
+title: The Kettle
+
+pages:
+  - layout: splash
+    panels:
+      - scene: a lighthouse on a bare rock at dusk, its lamp just lit, one window yellow below it
+        captions:
+          - "Forty miles out, the keeper had two duties."
+          - {text: "The other was the kettle.", at: bottom-right}
+
+  - rows:
+      - height: 2
+        panels:
+          - characters: [{name: keeper, look: indoors, view: 3q}]
+            scene: a small round kitchen. The keeper sets a dented kettle on an iron stove
+            balloons:
+              - {who: keeper, text: "Ten minutes. Then the lamp, then the log.", tail: [0.55, 0.5]}
+      # A panel can hold rows of its own. Its words go across the whole group.
+      - height: 1
+        panels:
+          - rows:
+              - panels:
+                  - scene: the kettle, quiet
+                  - scene: the same view. A thread of steam
+                  - scene: the same view. The lid is lifting
+            captions:
+              - {text: "It kept better time than the clock did.", at: bottom}
+
+  - layout: tall-left
+    panels:
+      - characters: [{name: keeper, look: oilskins, view: back}]
+        scene: the spiral stair from below, the keeper climbing, very small
+        captions: ["A hundred and nine steps."]
+      - characters: [{name: keeper, look: oilskins, view: front}]
+        scene: at the lamp, the keeper stops with one hand on the glass
+        balloons:
+          - {who: keeper, kind: thought, text: "The kettle.", tail: [0.4, 0.75]}
+      - scene: the kitchen window from outside, white with steam
+      - scene: the keeper's boots, going down three steps at a time
+
+  - rows:
+      - panels:
+          - characters: [{name: keeper, look: oilskins, view: front}]
+            scene: the keeper in the kitchen doorway, out of breath
+            balloons:
+              - {who: keeper, kind: whisper, text: "Still whistling.", tail: [0.5, 0.6]}
+      - height: 2
+        panels:
+          - width: 3
+            scene: two cups on the table. Nobody else is on the rock
+            captions: [{text: "There were always two cups.", at: bottom-left}]
+          - width: 2
+            scene: the log book, open, with a pencil across it
+            captions:
+              - {text: "Lamp lit. Wind south. Tea at nine.", style: hand, at: bottom}

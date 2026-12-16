@@ -1,0 +1,24 @@
+# A page is a list of rows, and a row is a list of panels. `height` and `width` are shares,
+# so a row of height 2 is twice as tall as a row of height 1.
+title: Untitled
+
+pages:
+  - rows:
+      - height: 2
+        panels:
+          - scene: what the picture shows
+            captions: ["Words in a box."]
+      - panels:
+          - scene: somebody speaking
+            balloons:
+              - {text: "Words in a balloon.", tail: [0.4, 0.8]}
+          - scene: what happens next
+
+  # A named layout takes a plain list of panels:
+  # splash, strips, grid-2x2, grid-2x3, grid-3x3, wide-top, wide-bottom, tall-left, tall-right
+  - layout: tall-left
+    panels:
+      - scene: a tall panel
+      - scene: the top of the stack beside it
+      - scene: the bottom of the stack
+        captions: [{text: "The end.", at: bottom-right}]

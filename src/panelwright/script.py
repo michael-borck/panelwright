@@ -1,0 +1,167 @@
+"""Reading and checking the script of an issue."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from .checks import Problems, read_yaml
+from .model import Character, Page, Panel, Row, Script, Words
+from .presets import PRESETS, apply_preset
+
+ANCHORS = {
+    f"{v}-{h}" if h else v: (x, y)
+    for v, y in (("top", 0.0), ("middle", 0.5), ("bottom", 1.0))
+    for h, x in (("left", 0.0), ("", 0.5), ("right", 1.0))
+}
+BALLOONS = ("speech", "thought", "whisper")
+
+
+def load_script(path: Path) -> Script:
+    data = read_yaml(path)
+    problems = Problems(path)
+    data = problems.mapping(data, {"title", "pages"}, "")
+    pages = [
+        _page(p, n, problems)
+        for n, p in enumerate(problems.items(data.get("pages"), "pages"), start=1)
+    ]
+    if not pages:
+        problems.add("", "the script has no pages")
+    problems.stop_if_any()
+    return Script(title=str(data.get("title") or ""), pages=pages)
+
+
+def _page(data, number: int, problems: Problems) -> Page:
+    where = f"page {number}"
+    data = problems.mapping(data, {"rows", "layout", "panels"}, where)
+    rows: list[Row] = []
+    if "layout" in data:
+        if "rows" in data:
+            problems.add(where, "has both `layout` and `rows`. Use one")
+        panels = []
+        for n, p in enumerate(problems.items(data.get("panels"), f"{where}, panels"), 1):
+            spot = f"{where}, panel {n}"
+            if isinstance(p, dict) and "width" in p:
+                problems.add(spot, "`width` does nothing here, because the layout sets it")
+            panels.append(_panel(p, spot, problems))
+        name = data["layout"]
+        if not isinstance(name, str) or name not in PRESETS:
+            problems.add(where, f"unknown layout {name!r} (known: {', '.join(PRESETS)})")
+        else:
+            least, most, _ = PRESETS[name]
+            if len(panels) < least or (most and len(panels) > most):
+                if least == most:
+                    wanted = str(least)
+                else:
+                    wanted = f"{least} to {most}" if most else f"{least} or more"
+                problems.add(where, f"layout '{name}' takes {wanted} panels, found {len(panels)}")
+            else:
+                rows = apply_preset(name, panels)
+    elif "panels" in data:
+        problems.add(where, "`panels` on a page needs a `layout`. Without one, use `rows`")
+    else:
+        rows = _rows(data.get("rows"), where, problems)
+    page = Page(number, rows)
+    for n, panel in enumerate(page.panels(), start=1):
+        panel.id = f"p{number:02d}-{n:02d}"
+    return page
+
+
+def _rows(data, where: str, problems: Problems) -> list[Row]:
+    rows = []
+    for n, r in enumerate(problems.items(data, f"{where}, rows"), start=1):
+        spot = f"{where}, row {n}"
+        r = problems.mapping(r, {"height", "panels"}, spot)
+        panels = [
+            _panel(p, f"{spot}, panel {m}", problems)
+            for m, p in enumerate(problems.items(r.get("panels"), f"{spot}, panels"), start=1)
+        ]
+        if not panels:
+            problems.add(spot, "has no panels")
+        rows.append(Row(panels, problems.number(r.get("height", 1), f"{spot}, height", 1.0)))
+    if not rows:
+        problems.add(where, "has no rows")
+    return rows
+
+
+def _panel(data, where: str, problems: Problems) -> Panel:
+    known = {"width", "scene", "characters", "captions", "balloons", "picture", "focus", "rows"}
+    data = problems.mapping(data, known, where)
+    panel = Panel(
+        width=problems.number(data.get("width", 1), f"{where}, width", 1.0),
+        scene=_text(data.get("scene", ""), f"{where}, scene", problems),
+    )
+    for n, w in enumerate(problems.items(data.get("captions"), f"{where}, captions"), 1):
+        panel.words.append(_caption(w, f"{where}, caption {n}", problems))
+    for n, w in enumerate(problems.items(data.get("balloons"), f"{where}, balloons"), 1):
+        panel.words.append(_balloon(w, f"{where}, balloon {n}", problems))
+    if "rows" in data:
+        for key in ("scene", "characters", "picture", "focus"):
+            if key in data:
+                problems.add(where, f"holds rows, so it cannot also have `{key}`")
+        panel.rows = _rows(data["rows"], where, problems)
+        return panel
+    for n, c in enumerate(problems.items(data.get("characters"), f"{where}, characters"), 1):
+        spot = f"{where}, character {n}"
+        c = (
+            {"name": c}
+            if isinstance(c, str)
+            else problems.mapping(c, {"name", "look", "view"}, spot)
+        )
+        if not c.get("name"):
+            problems.add(spot, "has no name")
+        panel.characters.append(Character(str(c.get("name")), c.get("look"), c.get("view")))
+    if data.get("picture") is not None:
+        panel.picture = _text(data["picture"], f"{where}, picture", problems)
+    if "focus" in data:
+        panel.focus = problems.point(data["focus"], f"{where}, focus") or panel.focus
+    return panel
+
+
+def _text(value, where: str, problems: Problems) -> str:
+    if isinstance(value, (dict, list)):
+        # `- Quiet: eyes` is a mapping to YAML, which is seldom what was meant.
+        problems.add(where, "expected words. If they contain a colon, put quotes round them")
+        return ""
+    return "" if value is None else str(value).strip()
+
+
+def _caption(data, where: str, problems: Problems) -> Words:
+    if isinstance(data, dict) and "text" in data:
+        data = problems.mapping(data, {"text", "style", "at", "width"}, where)
+    else:
+        data = {"text": data}
+    return _words(data, "caption", "caption", "top-left", where, problems)
+
+
+def _balloon(data, where: str, problems: Problems) -> Words:
+    if isinstance(data, dict) and "text" in data:
+        known = {"text", "style", "at", "width", "kind", "tail", "who"}
+        data = problems.mapping(data, known, where)
+    else:
+        data = {"text": data}
+    kind = data.get("kind", "speech")
+    if kind not in BALLOONS:
+        problems.add(where, f"unknown kind {kind!r} (known: {', '.join(BALLOONS)})")
+    words = _words(data, str(kind), "balloon", "top-right", where, problems)
+    if "tail" in data:
+        words.tail = problems.point(data["tail"], f"{where}, tail")
+    words.who = data.get("who")
+    return words
+
+
+def _words(data: dict, kind: str, style: str, at: str, where: str, problems: Problems) -> Words:
+    text = _text(data["text"], where, problems)
+    if not text and not isinstance(data["text"], (dict, list)):
+        problems.add(where, "has no words")
+    spot = data.get("at", at)
+    if isinstance(spot, list):
+        spot = problems.point(spot, f"{where}, at") or at
+    elif not isinstance(spot, str) or spot not in ANCHORS:
+        problems.add(where, f"unknown place {spot!r} (known: {', '.join(ANCHORS)}, or [x, y])")
+        spot = at
+    width = data.get("width")
+    if width is not None:
+        width = problems.number(width, f"{where}, width", 1.0)
+        if width > 1:
+            problems.add(where, "`width` is a share of the panel, so 1 is the most")
+    return Words(text, kind, str(data.get("style", style)), spot, width)

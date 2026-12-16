@@ -11,3 +11,6 @@ candidates/
 ._*
 .pytest_cache/
 .ruff_cache/
+# Built from the example script
+example/issues/*/pages/
+example/issues/*/book/

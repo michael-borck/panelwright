@@ -1,0 +1,23 @@
+# How this comic looks. Lengths are in millimetres, lettering sizes in points.
+
+# a5, half-letter, pack-in, us-comic, or a width and height such as 120x180.
+# Choose before making pictures: changing it later changes the panels' shapes.
+size: a5
+
+margin: 8            # paper left clear round the panels
+gutter: 3            # space between panels
+border: 0.5          # panel outline
+paper: "#ffffff"
+ink: "#111111"
+page_numbers: true
+
+# Words that do not fit are made smaller, but never smaller than this.
+min_size: 6
+
+# Fonts: comic-neue, comic-neue-bold, comic-neue-italic, comic-neue-bold-italic,
+# patrick-hand, or the path of a .ttf file in this folder.
+# Add styles of your own here and use them with `style:` on a caption or balloon.
+lettering:
+  caption: {font: comic-neue, size: 8, fill: "#fff7d6"}
+  balloon: {font: comic-neue, size: 8, fill: "#ffffff"}
+  hand: {font: patrick-hand, size: 9, fill: "#fff7d6"}

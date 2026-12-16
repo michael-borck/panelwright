@@ -3,8 +3,9 @@
 ## What generative AI models did
 
 - Drafted the specification, the README and this page.
+- Wrote the code, its tests and the example script.
 
-There is no code, art or website yet. This page will be updated when there is.
+There is no art or website yet. This page will be updated when there is.
 
 ## What I did
 
@@ -14,9 +15,11 @@ I had the idea, chose the name, and decided what the tool is for: building comic
 
 The comics that came with Atari's own cartridges are the model for this project. They were written and drawn by people.
 
+The lettering fonts are Comic Neue, by the Comic Neue Project Authors, and Patrick Hand, by Patrick Wagesreiter.
+
 ## How the work is checked
 
-Nothing has been tested yet, because there is nothing to run. Mistakes may remain. If you find one, please [open an issue](https://github.com/michael-borck/panelwright/issues) or send a pull request.
+Automated tests cover the script checks, the layout, the lettering and the PDFs. No booklet has been printed on paper yet. Mistakes may remain. If you find one, please [open an issue](https://github.com/michael-borck/panelwright/issues) or send a pull request.
 
 ## Comics made with Panelwright
 

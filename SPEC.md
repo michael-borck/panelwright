@@ -27,6 +27,7 @@ Make short comics in which a character stays the same from panel to panel and fr
         panels/p01-03.png        the chosen picture
         panels/p01-03.json       the exact settings that made it
         pages/page-01.png        built; can be remade at any time
+        book/<issue>.pdf         built, with <issue>-booklet.pdf beside it
 
 A character may have more than one look (Calder in diving kit, Calder bare-faced, Calder at 55). Each look has its own description and reference views.
 
@@ -39,7 +40,7 @@ A page is a list of rows. Each row has a height and each panel in it has a width
 - **Splash:** one row, one panel.
 - **Tall panel beside a stack:** a panel may itself hold rows.
 
-Named presets cover the common cases. The layout fixes each panel's shape, and that shape sets the size asked of limn, so little is lost to cropping. Each panel can set a focus point for the crop.
+Named presets cover the common cases: `splash`, `strips`, `grid-2x2`, `grid-2x3`, `grid-3x3`, `wide-top`, `wide-bottom`, `tall-left` and `tall-right`. A page that uses one gives `layout` and a plain list of `panels` in place of `rows`. The layout fixes each panel's shape, and that shape sets the size asked of limn, so little is lost to cropping. Each panel can set a focus point for the crop.
 
 Example:
 
@@ -59,7 +60,31 @@ pages:
             scene: close on a folded letter held under a thumb
 ```
 
-A panel can also use a picture that already exists, such as a screenshot or a map drawn by a script, in place of a prompt.
+A panel can also use a picture that already exists, such as a screenshot or a map drawn by a script, in place of a prompt: `picture: maps/hold.png`, a path from the project folder.
+
+## Words
+
+Captions and balloons belong to a panel. A panel that holds rows can have them too, and then they go across the whole group.
+
+```yaml
+captions:
+  - "Words alone go in a box at the top left."
+  - {text: "Lamp lit.", style: hand, at: bottom-right}
+balloons:
+  - {who: calder, text: "Ten minutes.", tail: [0.4, 0.6]}
+  - {who: calder, text: "Or less.", kind: thought, at: [0.7, 0.3]}
+```
+
+| Key | What it means |
+| --- | --- |
+| `at` | `top`, `middle` or `bottom`, alone or with `-left` or `-right`; or `[across, down]` for the middle of the box, each from 0 to 1. Boxes at the same place stack in the order written |
+| `style` | A name under `lettering` in `style.yml`, which sets the font, size and colours |
+| `width` | The most of the panel's width it may take, from 0 to 1 |
+| `kind` | Balloons only: `speech`, `thought` or `whisper` |
+| `tail` | Balloons only: where the speaker's mouth is, as `[across, down]`. The tail points there and may stop short. Without it there is no tail |
+| `who` | Balloons only: a note of who speaks. It is not printed |
+
+Words that do not fit are made smaller, down to `min_size`, and the tool says so. Words that still do not fit are left out, with a warning.
 
 ## Page size
 
@@ -94,7 +119,7 @@ The style lives in `style.yml`, so trying the other one means changing one file.
 
 ## Order of work
 
-1. **Pages from placeholders.** Read and check the script, lay out pages, set captions and balloons, make the PDFs. Needs no image model.
+1. **Pages from placeholders.** Done: `new`, `page` and `book`. Read and check the script, lay out pages, set captions and balloons, make the PDFs. Needs no image model.
 2. **Pictures.** Connect limn's reference images, then build `character`, `panel` and `regenerate`.
 3. **Test on two pages.** Pages 1 and 3 of Wake Diver's *The Kittiwake*: a bare face, a full diving kit, and three near-identical panels in a row. Compare the models limn offers, and both styles.
 4. **Finish that comic**, then use the tool on a second game to find what was too particular to the first.
@@ -114,4 +139,5 @@ One trial on 2026-12-16 gave Qwen-Image-Edit the Wake Diver box painting and ask
 ## Open questions
 
 - Which model keeps a character best: Qwen-Image-Edit, FLUX.2 Klein, or SDXL with a reference.
-- Which comic lettering font, with a licence that allows it to be shipped.
+- Whether Comic Neue is the right lettering font. It ships with the tool for now, with Patrick Hand for handwriting. Both are under the SIL Open Font License.
+- Whether a panel needs a name of its own. Pictures are found by page and panel number, so adding a panel before a finished one gives its picture to the wrong panel.
