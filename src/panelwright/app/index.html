@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panelwright</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23b54500' d='M1 1h8v7H1z'/%3E%3Cpath fill='%23f07a2b' d='M10 1h5v7h-5z'/%3E%3Cpath fill='%23ffc919' d='M1 9h5v6H1z'/%3E%3Cpath fill='%23e07000' d='M7 9h8v6H7z'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f6f3ee; --surface: #fff; --surface-2: #f0ece4; --border: #ddd6ca;
+  --text: #1f1b16; --muted: #6b6257; --accent: #b54500; --accent-text: #fff;
+  --danger: #b42318; --success: #1d6b3c; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17140f; --surface: #211d17; --surface-2: #2b261e; --border: #3a332a;
+    --text: #f1ebe2; --muted: #a89d8f; --accent: #f07a2b; --accent-text: #1a1209;
+    --danger: #ff8a7a; --success: #8fd6a4; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, select, input, textarea { font: inherit; color: var(--text); }
+button, .button { font-size: 14px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; color: var(--text); text-decoration: none; display: inline-block; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+button.small { font-size: 13px; padding: 4px 10px; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input, textarea, select { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+textarea { width: 100%; resize: vertical; line-height: 1.45; }
+h2, h3, p { margin: 0; }
+h2 { font-size: 18px; } h3 { font-size: 15px; }
+.muted { color: var(--muted); font-size: 14px; }
+.bad { color: var(--danger); white-space: pre-wrap; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.row .grow { flex: 1 1 220px; min-width: 0; }
+.stack { display: grid; gap: 12px; }
+header { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
+header h1 { font-size: 20px; margin: 0; display: flex; gap: 10px; align-items: center; }
+header svg { width: 26px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 40vw); gap: 24px; padding: 16px 24px 48px; max-width: 1800px; margin: auto; }
+nav { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+nav button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted); padding: 10px 16px; font-size: 15px; }
+nav button[aria-selected=true], nav button[aria-selected=true]:hover:not(:disabled) { color: var(--text); font-weight: 600; border-color: var(--accent); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; display: grid; gap: 12px; margin-bottom: 16px; min-width: 0; }
+label.field { display: grid; gap: 4px; font-size: 14px; }
+.script { font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; min-height: 55vh; white-space: pre; overflow-x: auto; }
+.advice { margin: 0; padding-left: 18px; font-size: 14px; display: grid; gap: 4px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips button { font-size: 13px; padding: 5px 11px; border-radius: 99px; }
+.chips button[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 9px; background: var(--border); margin-right: 6px; vertical-align: 1px; }
+.dot.made { background: var(--success); } .dot.stale { background: #d99a00; }
+.bench { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.big { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; min-height: 200px; display: grid; place-items: center; overflow: hidden; padding: 0; width: 100%; }
+.big img { display: block; max-width: 100%; max-height: 62vh; }
+.big p { padding: 24px; text-align: center; }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 44vh; overflow-y: auto; padding: 3px; }
+.thumbs button { position: relative; padding: 0; overflow: hidden; border-radius: 8px; aspect-ratio: 1; }
+.thumbs img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.thumbs button[aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: 0; }
+.tag { position: absolute; left: 4px; top: 4px; background: #000b; color: #fff; font-size: 12px; border-radius: 5px; padding: 0 6px; }
+.tag.on { background: var(--success); color: #fff; }
+.arts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.arts button { padding: 0; overflow: hidden; text-align: left; display: grid; align-content: start; }
+.arts button[aria-pressed=true] { outline: 3px solid var(--accent); }
+.arts img { width: 100%; display: block; aspect-ratio: 6/5; object-fit: cover; }
+.arts span { padding: 8px 10px 0; font-weight: 600; text-transform: capitalize; }
+.arts small { padding: 0 10px 10px; color: var(--muted); }
+aside { position: sticky; top: 16px; align-self: start; display: grid; gap: 12px; }
+.sheet { position: relative; background: var(--surface-2); border: 1px solid var(--border); box-shadow: 0 2px 14px #0002; }
+.sheet img { width: 100%; display: block; }
+.sheet button { position: absolute; background: transparent; border: 0; border-radius: 2px; padding: 0; }
+.sheet button:hover, .sheet button[aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: 0; }
+.job { display: flex; gap: 10px; align-items: baseline; font-size: 14px; }
+.job span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: 10px; padding: 12px 18px; max-width: min(680px, 92vw); white-space: pre-wrap; box-shadow: 0 6px 30px #0005; z-index: 9; display: flex; gap: 16px; align-items: start; }
+#toast[hidden] { display: none; }
+#toast button { background: none; border: 0; color: inherit; text-decoration: underline; padding: 0; }
+@media (max-width: 1000px) { main { grid-template-columns: minmax(0, 1fr); } aside { position: static; } .bench { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<header id="top"></header>
+<main><section><nav id="tabs" role="tablist" aria-label="Steps"></nav><div id="tab" role="tabpanel"></div></section><aside id="side"></aside></main>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+// No framework and no build step: the whole screen is drawn again from `state` and `ui` when
+// something changes. Words being typed live in `drafts`, so drawing again never loses them.
+const TABS = ['Story', 'Look', 'Cast', 'Pictures', 'Book'];
+const VIEW_NAMES = { base: 'First picture', front: 'Front', '3q': 'Three-quarter', profile: 'Side', side: 'Side', back: 'Back', face: 'Face', top: 'From above' };
+let state = null, jobs = [], models = { models: [], usual: null, error: '' }, book = null;
+const drafts = {}, picked = {}, busy = new Set();
+let savers = {};  // how to save each box now on the screen
+const ui = { tab: 'Cast', issue: null, page: 1, panel: null, who: null, look: null, view: 'base', adding: null };
+try { Object.assign(ui, JSON.parse(sessionStorage.ui || '{}'), { adding: null }); } catch { /* start afresh */ }
+
+/** Make an element. Text is always set as text, so nothing typed can become markup. */
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k === 'value') e.value = v;
+    else if (k === 'style') Object.assign(e.style, v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat().filter(k => k != null && k !== false));
+  return e;
+}
+
+let toastTimer;
+function toast(words, action) {
+  const box = document.getElementById('toast');
+  clearTimeout(toastTimer);
+  box.replaceChildren(h('span', {}, words), action ? h('button', { onclick: () => { box.hidden = true; action.run(); } }, action.name) : '',
+    h('button', { onclick: () => { box.hidden = true; }, 'aria-label': 'Close this message' }, 'Close'));
+  box.hidden = false;
+  toastTimer = setTimeout(() => { box.hidden = true; }, 9000);
+}
+
+async function call(method, path, body) {
+  const raw = body instanceof Blob;
+  const reply = await fetch(path, { method, body: raw ? body : body && JSON.stringify(body),
+    headers: { 'X-Panelwright': '1', ...(body && !raw ? { 'Content-Type': 'application/json' } : {}) } });
+  const data = await reply.json().catch(() => ({}));
+  if (!reply.ok) throw new Error(data.error || 'That did not work. Is `panelwright serve` still running?');
+  return data;
+}
+
+/** Do something, say what went wrong, then show how things stand. */
+async function act(name, work) {
+  if (busy.has(name)) return false;
+  busy.add(name); draw();
+  try { await work(); return true; } catch (e) { toast(e.message); return false; }
+  finally { busy.delete(name); await refresh(); }
+}
+
+async function refresh() {
+  try {
+    state = await call('GET', '/api/state' + (ui.issue ? `?issue=${encodeURIComponent(ui.issue)}` : ''));
+    if (state.issue) ui.issue = state.issue.name;
+    jobs = await call('GET', '/api/jobs');
+  } catch (e) { toast(e.message === 'Failed to fetch' ? 'Panelwright has stopped. Start it again with `panelwright serve`.' : e.message); }
+  draw();
+  poll();
+}
+
+let polling;
+function poll() {
+  clearTimeout(polling);
+  if (!jobs.some(running)) return;
+  polling = setTimeout(async () => {
+    try {
+      const next = await call('GET', '/api/jobs');
+      const news = JSON.stringify(next) !== JSON.stringify(jobs);
+      for (const j of next) {
+        const was = jobs.find(o => o.id === j.id);
+        if (j.state === 'failed' && was && was.state !== 'failed') toast(`${j.label}\n${j.error}`);
+      }
+      jobs = next;
+      if (news) return refresh();
+    } catch { /* tried again next time */ }
+    poll();
+  }, 1500);
+}
+const running = j => j.state === 'waiting' || j.state === 'working';
+
+/** A box whose words survive drawing again. `save` is called by its button. */
+function field(key, saved, { label, rows = 3, cls = '', save, name = 'Save', hint, single } = {}) {
+  const now = key in drafts ? drafts[key] : saved;
+  const changed = now !== saved;
+  if (save && changed) savers[key] = save;
+  const box = h(single ? 'input' : 'textarea', { 'data-key': key, rows: single ? null : rows, class: cls, value: now, spellcheck: cls !== 'script' ? 'true' : 'false',
+    oninput: e => {
+      const before = key in drafts && drafts[key] !== saved;
+      drafts[key] = e.target.value;
+      if ((e.target.value !== saved) !== before) draw();
+    } });
+  return h('div', { class: 'stack', style: { gap: '6px' } },
+    h('label', { class: 'field' }, label, box),
+    hint && h('p', { class: 'muted' }, hint),
+    save && changed && h('div', { class: 'row' },
+      h('button', { class: 'primary small', disabled: busy.has(key), onclick: () => act(key, async () => { await save(drafts[key]); delete drafts[key]; }) }, name),
+      h('button', { class: 'small', onclick: () => { delete drafts[key]; draw(); } }, 'Undo my changes')));
+}
+
+/** Pictures are made from what is saved, so save what has been typed first. */
+async function saveAll() {
+  for (const [key, save] of Object.entries(savers)) if (key in drafts) { await save(drafts[key]); delete drafts[key]; }
+}
+
+function draw() {
+  if (!state) return;
+  savers = {};
+  try { sessionStorage.ui = JSON.stringify(ui); } catch { /* private window */ }
+  const on = document.activeElement, key = on?.dataset?.key;
+  const at = key && [on.selectionStart, on.selectionEnd, on.scrollTop];
+  const scrolls = [...document.querySelectorAll('[data-scroll]')].map(e => [e.dataset.scroll, e.scrollTop]);
+  document.getElementById('top').replaceChildren(...top_());
+  document.getElementById('tabs').replaceChildren(...TABS.map(t =>
+    h('button', { role: 'tab', 'aria-selected': String(ui.tab === t), 'data-key': `tab-${t}`, onclick: () => { ui.tab = t; draw(); } }, t)));
+  document.getElementById('tab').replaceChildren(...[{ Story, Look, Cast, Pictures, Book }[ui.tab]()].flat());
+  document.getElementById('side').replaceChildren(...side());
+  for (const [name, y] of scrolls) { const e = document.querySelector(`[data-scroll="${CSS.escape(name)}"]`); if (e) e.scrollTop = y; }
+  if (key) {
+    const again = document.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    if (again) { again.focus({ preventScroll: true }); if (at[0] != null) { try { again.setSelectionRange(at[0], at[1]); } catch { /* not a text box */ } again.scrollTop = at[2]; } }
+  }
+}
+
+function top_() {
+  const live = jobs.filter(running);
+  const left = live.reduce((n, j) => n + j.count - j.made.length, 0);
+  const logo = document.createRange().createContextualFragment("<svg viewBox='0 0 16 16' aria-hidden='true'><path fill='#b54500' d='M1 1h8v7H1z'/><path fill='#f07a2b' d='M10 1h5v7h-5z'/><path fill='#ffc919' d='M1 9h5v6H1z'/><path fill='#e07000' d='M7 9h8v6H7z'/></svg>");
+  return [h('h1', {}, logo, 'Panelwright'),
+    state.issues.length > 1
+      ? h('select', { 'aria-label': 'Issue', 'data-key': 'issue', onchange: e => { ui.issue = e.target.value; ui.page = 1; ui.panel = null; book = null; refresh(); } },
+        state.issues.map(n => h('option', { value: n, selected: n === ui.issue }, n)))
+      : h('strong', {}, state.issue?.title || state.folder),
+    h('span', { class: 'muted', style: { marginLeft: 'auto' } }, live.length ? `Making ${left} picture${left === 1 ? '' : 's'}` : 'Nothing being made')];
+}
+
+// The page on the right, always in view
+
+function side() {
+  const pages = state.issue?.pages || [];
+  if (!pages.length) return [h('div', { class: 'card' }, h('p', { class: 'muted' }, state.issue?.error ? 'The page appears here once the script can be read. See the Story tab.' : 'No pages yet.'))];
+  if (!pages.some(p => p.number === ui.page)) ui.page = 1;
+  const page = pages.find(p => p.number === ui.page);
+  const stamp = JSON.stringify([state.issue.version, state.look.art, page.panels.map(p => p.chosen)]);
+  let hash = 0; for (const c of stamp) hash = (hash * 31 + c.charCodeAt(0)) | 0;
+  const go = n => { ui.page = n; draw(); };
+  const made = pages.flatMap(p => p.panels), full = made.filter(p => p.chosen || p.given).length;
+  return [
+    h('div', { class: 'row', style: { justifyContent: 'space-between' } },
+      h('div', { class: 'row' },
+        h('button', { class: 'small', disabled: ui.page === 1, onclick: () => go(ui.page - 1) }, 'Back'),
+        h('span', {}, `Page ${ui.page} of ${pages.length}`),
+        h('button', { class: 'small', disabled: ui.page === pages.length, onclick: () => go(ui.page + 1) }, 'Next')),
+      h('span', { class: 'muted' }, `${full} of ${made.length} panels have a picture`)),
+    h('div', { class: 'sheet' },
+      pageImage(`/api/page/${encodeURIComponent(state.issue.name)}/${ui.page}.png?v=${hash}`),
+      page.panels.map(p => h('button', { 'aria-label': `Panel ${p.id}`, title: p.id, 'aria-pressed': String(ui.tab === 'Pictures' && ui.panel === p.id),
+        style: { left: `${p.rect[0] * 100}%`, top: `${p.rect[1] * 100}%`, width: `${p.rect[2] * 100}%`, height: `${p.rect[3] * 100}%` },
+        onclick: () => { ui.tab = 'Pictures'; ui.panel = p.id; draw(); } }))),
+    jobList()];
+}
+
+// Kept between drawings, so the page does not blink each time
+let sheet = null;
+function pageImage(src) {
+  if (sheet?.dataset.src !== src) {
+    const next = h('img', { alt: `Page ${ui.page}`, 'data-src': src });
+    const old = sheet;
+    if (old) { next.style.aspectRatio = `${old.naturalWidth || 148} / ${old.naturalHeight || 210}`; }
+    next.onerror = () => toast('The page could not be drawn. The Story tab may say why.');
+    next.src = src; sheet = next;
+  }
+  return sheet;
+}
+
+function jobList() {
+  const show = [...jobs].reverse().filter(j => running(j) || j.state === 'failed' || j.notes.length).slice(0, 6);
+  if (!show.length) return '';
+  return h('div', { class: 'card' }, h('h3', {}, 'Queue'), show.map(j => h('div', {},
+    h('div', { class: 'job' }, h('span', { title: j.label }, j.label),
+      h('span', { class: j.state === 'failed' ? 'bad' : 'muted' }, j.state === 'working' ? `${j.made.length} of ${j.count}` : j.state),
+      running(j) && h('button', { class: 'small', onclick: () => act(`stop${j.id}`, () => call('DELETE', `/api/jobs/${j.id}`)) }, 'Stop')),
+    j.error && h('p', { class: 'bad muted' }, j.error),
+    j.notes.map(n => h('p', { class: 'muted', title: n }, n.split(': SwarmUI')[0])))));
+}
+
+// Story
+
+function Story() {
+  const issue = state.issue;
+  if (!issue) return h('div', { class: 'card' }, h('p', {}, 'This project has no script yet.'));
+  return [
+    h('div', { class: 'card' }, h('h2', {}, 'Story'),
+      h('p', { class: 'muted' }, 'The script: pages, rows and panels, with a scene for the picture and the words that go on it. It is only saved if it can be read.'),
+      issue.error && h('p', { class: 'bad' }, issue.error),
+      field(`script-${issue.name}`, issue.text, { label: 'Script', rows: 30, cls: 'script', name: 'Save script',
+        save: text => call('POST', '/api/script', { issue: issue.name, text, version: issue.version }) })),
+    h('div', { class: 'card' }, h('h2', {}, 'Suggestions'),
+      issue.advice?.length ? h('ul', { class: 'advice' }, issue.advice.map(a => h('li', {}, a))) : h('p', { class: 'muted' }, 'Nothing to suggest.'))];
+}
+
+// Look
+
+function Look() {
+  const look = state.look, set = values => call('POST', '/api/look', values);
+  const ready = look.arts.find(a => a.name === look.art) || { words: '', negative: '' };
+  const custom = look.words || look.negative;
+  const choose = art => act('look', async () => {
+    const was = { art: look.art, words: look.words, negative: look.negative };
+    await set({ art, words: null, negative: null });
+    delete drafts.words; delete drafts.negative;
+    if (custom) toast(`Now using ${art}, in place of your own words.`, { name: 'Put mine back', run: () => act('look', () => set(was)) });
+  });
+  const modelPick = (key, label, none) => h('label', { class: 'field grow' }, label,
+    h('select', { 'data-key': key, onchange: e => act('look', () => set({ [key]: e.target.value || null })) },
+      h('option', { value: '', selected: !look[key] }, none),
+      [...new Set([look[key], ...models.models].filter(Boolean))].map(m => h('option', { value: m, selected: m === look[key] }, m))));
+  return [
+    look.error && h('div', { class: 'card' }, h('p', { class: 'bad' }, look.error)),
+    h('div', { class: 'card' }, h('h2', {}, 'Art style'),
+      h('p', { class: 'muted' }, 'A starting point. Choose one, then change its words below if you want a style of your own. Pictures already made stay as they are.'),
+      h('div', { class: 'arts' }, look.arts.map(a => h('button', { 'aria-pressed': String(look.art === a.name), onclick: () => choose(a.name) },
+        h('img', { src: `/sample/${a.name}.jpg`, alt: '' }), h('span', {}, a.name + (custom && look.art === a.name ? ' (custom)' : '')), h('small', {}, a.about))))),
+    h('div', { class: 'card' }, h('h2', {}, custom ? 'Your own words' : 'The words behind it'),
+      field('words', look.words || ready.words, { label: 'Every prompt starts with', rows: 4, save: words => set({ words: words === ready.words ? null : words }) }),
+      field('negative', look.negative || ready.negative, { label: 'What to avoid', rows: 3, save: negative => set({ negative: negative === ready.negative ? null : negative }) }),
+      custom && look.art && h('div', {}, h('button', { class: 'small', onclick: () => choose(look.art) }, `Go back to the ${look.art} words`))),
+    h('div', { class: 'card' }, h('h2', {}, 'Models'),
+      h('p', { class: 'muted' }, 'One model can be better at inventing a picture, and another at following pictures it is shown.'),
+      h('div', { class: 'row' },
+        modelPick('model', 'For first pictures', `limn's usual one${models.usual ? ` (${models.usual})` : ''}`),
+        modelPick('ref_model', 'When it has pictures to follow', 'The same one')),
+      models.error && h('p', { class: 'bad' }, `The list of models could not be read. ${models.error}`),
+      h('label', { class: 'field', style: { maxWidth: '200px' } }, 'Pictures to make each time',
+        h('input', { type: 'number', min: 1, max: 20, value: look.candidates, 'data-key': 'candidates', onchange: e => act('look', () => set({ candidates: Number(e.target.value) })) })))].filter(Boolean);
+}
+
+// The bench: one picture, its candidates, and everything that can be done to them
+
+function bench(slot, info, { describe, empty }) {
+  const key = info.key, mine = jobs.filter(j => j.slot === key && running(j));
+  const numbers = info.candidates.map(c => c.number);
+  let number = picked[key];
+  if (!numbers.includes(number)) number = info.number ?? numbers.at(-1);
+  const current = info.candidates.find(c => c.number === number);
+  const src = current?.url || info.chosen;
+  const make = (extra = {}) => act(`make-${key}`, async () => { await saveAll(); await call('POST', '/api/make', { slot, ...extra }); });
+  const changeKey = `change-${key}`, change = (drafts[changeKey] || '').trim();
+  const query = new URLSearchParams(Object.entries(slot).filter(([, v]) => v != null)).toString();
+  const file = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' }, onchange: e => {
+    const own = e.target.files[0];
+    if (own) act(`upload-${key}`, async () => { const r = await call('POST', `/api/upload?${query}`, own); picked[key] = r.number; });
+  } });
+  const copies = chosenPictures().filter(p => p.url !== info.chosen);
+  const copy = drafts[`copy-${key}`] || '';
+  return h('div', { class: 'bench' },
+    h('div', { class: 'stack' },
+      h('div', { class: 'big' }, src ? h('img', { src, alt: `Candidate ${number ?? ''}` }) : h('p', { class: 'muted' }, empty || 'No picture yet. Make some, or use one of your own.')),
+      h('div', { class: 'row' },
+        current && (number === info.number ? h('strong', { style: { color: 'var(--success)' } }, `Using number ${number}`)
+          : h('button', { class: 'primary', onclick: () => act(`pick-${key}`, () => call('POST', '/api/pick', { slot, number })) }, `Use number ${number}`)),
+        current && h('a', { class: 'muted', href: current.url.replace(/\.png\?/, '.json?'), target: '_blank', rel: 'noopener' }, 'How it was made'))),
+    h('div', { class: 'stack' },
+      describe,
+      h('div', { class: 'row' },
+        h('button', { class: info.chosen ? '' : 'primary', disabled: busy.has(`make-${key}`), onclick: () => make() }, numbers.length ? 'Make more' : 'Make pictures'),
+        h('button', { onclick: () => file.click() }, 'Use my own'), file,
+        mine.length > 0 && h('span', { class: 'muted' }, mine.some(j => j.state === 'working') ? 'Making…' : 'In the queue')),
+      numbers.length > 0 && h('div', { class: 'thumbs', 'data-scroll': key }, info.candidates.map(c =>
+        h('button', { 'aria-pressed': String(c.number === number), 'aria-label': `Candidate ${c.number}${c.number === info.number ? ', in use' : ''}`, 'data-key': `thumb-${key}-${c.number}`,
+          onclick: () => { picked[key] = c.number; draw(); } },
+          h('img', { src: c.url, alt: '', loading: 'lazy' }), h('span', { class: c.number === info.number ? 'tag on' : 'tag' }, c.number)))),
+      current && h('div', { class: 'stack', style: { gap: '8px' } },
+        h('label', { class: 'field' }, `Change one thing in number ${number}`,
+          h('textarea', { 'data-key': changeKey, rows: 2, placeholder: 'Make the lamp smaller', value: drafts[changeKey] || '', oninput: e => { const was = !!(drafts[changeKey] || '').trim(); drafts[changeKey] = e.target.value; if (was !== !!e.target.value.trim()) draw(); } })),
+        copies.length > 0 && change && h('label', { class: 'field' }, 'Copy from another picture (call it picture 2)',
+          h('select', { 'data-key': `copy-${key}`, onchange: e => { drafts[`copy-${key}`] = e.target.value; draw(); } },
+            h('option', { value: '', selected: !copy }, 'None'), copies.map(p => h('option', { value: p.path, selected: p.path === copy }, p.name)))),
+        h('div', {}, h('button', { disabled: !change || busy.has(`make-${key}`), onclick: async () => {
+          if (await make({ change, start: number, refs: copy ? [copy] : [] })) { delete drafts[changeKey]; delete drafts[`copy-${key}`]; draw(); }
+        } }, 'Make the change')))));
+}
+
+/** Every picture in use, for copying from. */
+function chosenPictures() {
+  const path = url => decodeURIComponent(url.split('?')[0].replace('/file/', ''));
+  const list = [];
+  for (const c of state.cast) for (const l of c.looks) for (const v of l.views)
+    if (v.chosen) list.push({ name: [c.name, l.look, VIEW_NAMES[v.view]].filter(Boolean).join(', '), url: v.chosen, path: path(v.chosen) });
+  for (const p of state.issue?.pages || []) for (const q of p.panels) if (q.chosen) list.push({ name: `Panel ${q.id}`, url: q.chosen, path: path(q.chosen) });
+  return list;
+}
+
+// Cast
+
+function Cast() {
+  const id = c => `${c.kind}/${c.name}`;
+  const pickOne = c => { ui.who = id(c); ui.look = c.looks[0]?.look ?? null; ui.view = 'base'; ui.adding = null; draw(); };
+  let who = state.cast.find(c => id(c) === ui.who) || state.cast[0];
+  const group = (kind, title) => h('div', { class: 'row' }, h('h3', { style: { width: '92px' } }, title),
+    h('div', { class: 'chips' }, state.cast.filter(c => c.kind === kind).map(c =>
+      h('button', { 'aria-pressed': String(c === who && !ui.adding), onclick: () => pickOne(c) },
+        h('span', { class: c.looks.some(l => l.views[0].chosen) ? 'dot made' : 'dot' }), c.name)),
+      h('button', { 'aria-pressed': String(ui.adding === kind), onclick: () => { ui.adding = kind; draw(); } }, '+ New')));
+  const head = h('div', { class: 'card' }, h('h2', {}, 'Cast'),
+    h('p', { class: 'muted' }, 'Who and what must look the same each time. Their pictures are shown to the image model for every panel they are in.'),
+    group('character', 'Characters'), group('thing', 'Things'));
+  if (ui.adding || !who) return [head, addCast(ui.adding || 'character')];
+  const look = who.looks.find(l => l.look === ui.look) || who.looks[0];
+  if (!look) return [head, h('div', { class: 'card' }, h('p', { class: 'bad' }, who.error || 'Its file could not be read.'))];
+  const view = look.views.find(v => v.view === ui.view) || look.views[0];
+  const slot = { kind: who.kind, name: who.name, look: look.look, view: view.view };
+  const tell = (l, description) => call('POST', '/api/describe', { kind: who.kind, name: who.name, look: l, description });
+  const describe = h('div', { class: 'stack' },
+    field(`d-${id(who)}`, who.description, { label: look.look ? 'True of every look' : 'Description', rows: 4, save: d => tell(null, d) }),
+    look.look && field(`d-${id(who)}-${look.look}`, look.description, { label: `In this look (${look.look})`, rows: 3, save: d => tell(look.look, d) }),
+    view.chosen && h('p', { class: 'muted' }, 'Do these words match the picture in use? Where they differ, panels wander between the two.'));
+  const needsBase = view.view !== 'base' && !look.views[0].chosen;
+  return [head, h('div', { class: 'card' },
+    h('div', { class: 'row' }, h('h2', { class: 'grow' }, who.name),
+      who.looks.length > 1 && h('div', { class: 'chips' }, who.looks.map(l => h('button', { 'aria-pressed': String(l === look), onclick: () => { ui.look = l.look; ui.view = 'base'; draw(); } }, l.look)))),
+    who.error && h('p', { class: 'bad' }, who.error),
+    h('div', { class: 'chips' }, look.views.map(v => h('button', { 'aria-pressed': String(v === view), onclick: () => { ui.view = v.view; draw(); } },
+      h('span', { class: v.stale ? 'dot stale' : v.chosen ? 'dot made' : 'dot' }), VIEW_NAMES[v.view]))),
+    view.stale && h('p', { class: 'muted' }, 'The first picture has changed since this was made. You may want to make it again.'),
+    who.kind === 'character' && view.view === 'base' && view.chosen && !look.views.slice(1).some(v => v.chosen) && h('p', { class: 'muted' }, 'Make at least one view next. Panels copy the first picture\'s background when there is nothing else to go by.'),
+    needsBase ? h('p', { class: 'muted' }, 'Choose a first picture before making this view. The views are made from it.') : bench(slot, view, { describe }))];
+}
+
+function addCast(kind) {
+  const name = (drafts.newName || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''), words = (drafts.newWords || '').trim();
+  const typed = key => e => { drafts[key] = e.target.value; draw(); };
+  return h('div', { class: 'card' }, h('h2', {}, kind === 'thing' ? 'A new thing' : 'A new character'),
+    h('label', { class: 'field' }, 'Name', h('input', { 'data-key': 'newName', value: drafts.newName || '', oninput: typed('newName'), placeholder: kind === 'thing' ? 'lantern' : 'keeper' })),
+    h('label', { class: 'field' }, 'What it looks like', h('textarea', { 'data-key': 'newWords', rows: 4, value: drafts.newWords || '', oninput: typed('newWords'),
+      placeholder: kind === 'thing' ? 'a squat brass lantern with a wire guard and a ring on top' : 'a lighthouse keeper of about sixty, lean, with a short white beard, in a navy wool jumper' })),
+    h('p', { class: 'muted' }, 'Say what can be seen: age, build, hair, clothes, colours, materials. Leave out the story.'),
+    h('div', { class: 'row' }, h('button', { class: 'primary', disabled: !name || !words, onclick: async () => {
+      if (await act('add', () => call('POST', '/api/cast', { kind, name, description: words }))) {
+        delete drafts.newName; delete drafts.newWords;
+        Object.assign(ui, { adding: null, who: `${kind}/${name}`, look: null, view: 'base' }); draw();
+      }
+    } }, 'Add'), state.cast.length > 0 && h('button', { onclick: () => { ui.adding = null; draw(); } }, 'Cancel')));
+}
+
+// Pictures
+
+function Pictures() {
+  const issue = state.issue;
+  if (!issue?.pages.length) return h('div', { class: 'card' }, h('p', { class: 'muted' }, 'The panels appear here once the script can be read. See the Story tab.'));
+  const all = issue.pages.flatMap(p => p.panels.map(q => ({ ...q, page: p.number })));
+  let panel = all.find(p => p.id === ui.panel);
+  if (!panel) { panel = all.find(p => p.page === ui.page) || all[0]; ui.panel = panel.id; }
+  const open = p => { ui.panel = p.id; ui.page = p.page; draw(); };
+  const at = all.findIndex(p => p.id === panel.id);
+  const go = c => { Object.assign(ui, { tab: 'Cast', who: `${c.kind}/${c.name}`, look: c.look, view: c.view || 'base', adding: null }); draw(); };
+  const describe = h('div', { class: 'stack' },
+    field(`s-${issue.name}-${panel.id}`, panel.scene, { label: 'Scene, for the image model', rows: 6, save: scene => call('POST', '/api/scene', { issue: issue.name, position: panel.position, scene }) }),
+    panel.advice.length > 0 && h('ul', { class: 'advice muted' }, panel.advice.map(a => h('li', {}, a))),
+    panel.cast.length > 0 && h('div', { class: 'chips' }, panel.cast.map(c => h('button', { onclick: () => go(c) }, [c.name, c.look, c.view].filter(Boolean).join(', ')))),
+    panel.refs.length > 0 && h('p', { class: 'muted' }, `Made to match: ${panel.refs.join(', ')}`),
+    panel.words.length > 0 && h('p', { class: 'muted' }, `Words on it: ${panel.words.map(w => `“${w}”`).join(' ')}`));
+  return [h('div', { class: 'card' }, issue.pages.map(p => h('div', { class: 'row' }, h('h3', { style: { width: '60px' } }, `Page ${p.number}`),
+      h('div', { class: 'chips' }, p.panels.map(q => h('button', { 'aria-pressed': String(q.id === panel.id), onclick: () => open({ ...q, page: p.number }) },
+        h('span', { class: q.chosen || q.given ? 'dot made' : 'dot' }), q.id)))))),
+    h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, panel.id),
+        h('button', { class: 'small', disabled: !at, onclick: () => open(all[at - 1]) }, 'Previous'),
+        h('button', { class: 'small', disabled: at === all.length - 1, onclick: () => open(all[at + 1]) }, 'Next')),
+      panel.given ? h('p', { class: 'muted' }, `This panel uses ${panel.given}, so there is nothing to make.`)
+        : bench({ kind: 'panel', name: panel.id, issue: issue.name }, panel, { describe }))];
+}
+
+// Book
+
+function Book() {
+  const issue = state.issue, all = issue?.pages.flatMap(p => p.panels) || [];
+  const missing = all.filter(p => !p.chosen && !p.given);
+  return h('div', { class: 'card' }, h('h2', {}, 'Book'),
+    h('p', { class: 'muted' }, 'A PDF to read, and a booklet to print, fold and staple. Both can be made again at any time.'),
+    missing.length > 0 && h('p', {}, `${missing.length} panel${missing.length === 1 ? ' has' : 's have'} no picture yet and will show a grey box: ${missing.map(p => p.id).join(', ')}.`),
+    h('div', {}, h('button', { class: 'primary', disabled: !all.length || busy.has('book'), onclick: () => act('book', async () => { book = await call('POST', '/api/book', { issue: issue.name }); }) }, busy.has('book') ? 'Making the book…' : 'Make the book')),
+    book && h('div', { class: 'stack' },
+      h('div', { class: 'row' }, h('a', { class: 'button', href: book.reading, target: '_blank', rel: 'noopener' }, 'Open the PDF to read'), h('a', { class: 'button', href: book.booklet, target: '_blank', rel: 'noopener' }, 'Open the booklet to print')),
+      h('p', { class: 'muted' }, `Print the booklet on ${book.sheets} ${book.sheet} sheet${book.sheets === 1 ? '' : 's'}, landscape, at actual size, double-sided, flipped on the short edge.${book.trim ? ' Fold and staple, then trim to the corner marks.' : ''}`),
+      book.warnings.length > 0 && h('ul', { class: 'advice' }, book.warnings.map(w => h('li', {}, w)))));
+}
+
+addEventListener('beforeunload', e => { if (Object.keys(drafts).some(k => drafts[k] && !k.startsWith('copy-') && k !== 'newName')) e.preventDefault(); });
+refresh();
+call('GET', '/api/models').then(m => { models = m; draw(); }).catch(() => {});
+</script>
+</body>
+</html>

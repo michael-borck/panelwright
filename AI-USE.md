@@ -3,9 +3,10 @@
 ## What generative AI models did
 
 - Drafted the specification, the README and this page.
-- Wrote the code, its tests and the example script.
+- Wrote the code, its tests and the example script, and designed the app's page.
+- Made the example's pictures and the five sample pictures of the art styles. The words behind each are in the records beside the example's pictures.
 
-There is no art or website yet. This page will be updated when there is.
+There is no website yet. This page will be updated when there is.
 
 ## What I did
 
@@ -19,7 +20,7 @@ The lettering fonts are Comic Neue, by the Comic Neue Project Authors, and Patri
 
 ## How the work is checked
 
-Automated tests cover the script checks, the layout, the lettering, the PDFs and the record kept for each picture. They use a stand-in for the image model. No booklet has been printed on paper yet. Mistakes may remain. If you find one, please [open an issue](https://github.com/michael-borck/panelwright/issues) or send a pull request.
+Automated tests cover the script checks, the layout, the lettering, the PDFs the record kept for each picture, and the app's server. They use a stand-in for the image model. No booklet has been printed on paper yet. Mistakes may remain. If you find one, please [open an issue](https://github.com/michael-borck/panelwright/issues) or send a pull request.
 
 ## Comics made with Panelwright
 

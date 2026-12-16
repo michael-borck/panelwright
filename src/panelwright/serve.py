@@ -1,0 +1,497 @@
+"""The app: a local web page over the same code as the commands.
+
+It listens on this computer only. Requests that come from another site are refused, as any page
+open in the browser could otherwise send them."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import random
+import re
+import threading
+from dataclasses import dataclass, replace
+from importlib import resources
+from pathlib import Path
+from urllib.parse import quote
+
+import limn.core
+import pypdfium2
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from limn.providers import ProviderError
+from pydantic import BaseModel, Field
+
+from . import __version__, pictures
+from . import book as books
+from .advice import scene_advice, script_advice
+from .arts import ARTS
+from .characters import BASE, FOLDERS, Look, load_look
+from .checks import ComicError, read_yaml
+from .edit import replace_file, set_scene, set_values
+from .layout import Placed, lay_out
+from .project import Project, load_style
+from .queue import Queue
+from .render import compose
+from .script import load_script
+
+HERE = {"127.0.0.1", "localhost"}
+HEADER = "x-panelwright"  # another site cannot add this without being asked first, and is refused
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+MOST_UPLOAD = 60 * 1024 * 1024
+PREVIEW_DPI = 130
+
+
+class Slot(BaseModel):
+    """Which picture: a view of a character or a thing, or a panel of an issue."""
+
+    kind: str
+    name: str
+    look: str | None = None
+    view: str = BASE
+    issue: str | None = None
+
+
+class Make(BaseModel):
+    slot: Slot
+    count: int | None = Field(None, ge=1, le=20)
+    model: str | None = None
+    change: str | None = None
+    start: int | None = None
+    refs: list[str] = []
+
+
+class Pick(BaseModel):
+    slot: Slot
+    number: int
+
+
+class Describe(BaseModel):
+    kind: str
+    name: str
+    look: str | None = None
+    description: str
+
+
+class Scene(BaseModel):
+    issue: str
+    position: str
+    scene: str
+
+
+class Script(BaseModel):
+    issue: str
+    text: str
+    version: str  # of the text it was edited from
+
+
+class Issue(BaseModel):
+    issue: str
+
+
+@dataclass
+class Place:
+    """Where a slot's pictures are, and how to ask for one."""
+
+    key: str
+    label: str
+    folder: Path
+    target: Path
+    look: Look | None = None
+    placed: Placed | None = None
+
+
+def create_app(project: Project) -> FastAPI:
+    root = project.root.resolve()
+    project = Project(root)
+    queue = Queue(root)
+    drawing = threading.Lock()  # pdfium draws one page at a time
+    models: dict[str, list[str]] = {}
+    page = (resources.files("panelwright") / "app" / "index.html").read_text(encoding="utf-8")
+    app = FastAPI(title="Panelwright", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def only_this_computer(request: Request, call_next):
+        # A site can point its own name at this computer, so the name is checked as well.
+        if request.url.hostname not in HERE:
+            return JSONResponse({"error": "Open this on the computer it runs on"}, 403)
+        if request.method not in ("GET", "HEAD") and HEADER not in request.headers:
+            return JSONResponse({"error": "That did not come from the app"}, 403)
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @app.exception_handler(ComicError)
+    def explain(request: Request, e: ComicError) -> JSONResponse:
+        return JSONResponse({"error": str(e).replace(f"{root}/", "")}, 400)
+
+    # Reading
+
+    def url(path: Path) -> str:
+        """A link to a file, which changes when the file does."""
+        stamp = path.stat()
+        inside = quote(path.relative_to(root).as_posix())
+        return f"/file/{inside}?v={stamp.st_mtime_ns}-{stamp.st_size}"
+
+    def find(slot: Slot) -> Place:
+        if slot.kind in FOLDERS:
+            if not NAME.fullmatch(slot.name):
+                raise ComicError(f"there is no {slot.kind} '{slot.name}'")
+            look = load_look(root, slot.name, slot.look, slot.kind)
+            if slot.view != BASE and slot.view not in look.views:
+                raise ComicError(f"unknown view '{slot.view}'")
+            return Place(
+                "/".join((slot.kind, slot.name, look.look or "", slot.view)),
+                f"{look.label}, {slot.view}",
+                look.candidates / slot.view,
+                look.picture(slot.view),
+                look=look,
+            )
+        if slot.kind != "panel":
+            raise ComicError(f"unknown kind of picture '{slot.kind}'")
+        folder = project.issue(slot.issue)
+        style = project.style()
+        for p in load_script(folder / "script.yml").pages:
+            for item in lay_out(p, style.size, style.margin, style.gutter):
+                if not item.panel.rows and item.panel.id == slot.name:
+                    return Place(
+                        f"panel/{folder.name}/{slot.name}",
+                        slot.name,
+                        folder / "candidates" / slot.name,
+                        folder / "panels" / f"{slot.name}.png",
+                        placed=item,
+                    )
+        raise ComicError(f"there is no panel '{slot.name}'")
+
+    def shown(place: Place) -> dict:
+        return {
+            "key": place.key,
+            "chosen": url(place.target) if place.target.is_file() else None,
+            "number": pictures.chosen(place.folder, place.target),
+            "candidates": [
+                {"number": n, "url": url(place.folder / f"{n}.png")}
+                for n in pictures.numbers(place.folder)
+            ],
+        }
+
+    def cast() -> list[dict]:
+        found = []
+        for kind, folder in FOLDERS.items():
+            for path in sorted((root / folder).glob(f"[!.]*/{kind}.yml")):
+                name = path.parent.name
+                entry = {"kind": kind, "name": name, "looks": []}
+                found.append(entry)
+                try:
+                    data = read_yaml(path)
+                    data = data if isinstance(data, dict) else {}
+                    entry["description"] = str(data.get("description") or "").strip()
+                    looks = data.get("looks") or {}
+                    for look in list(looks) or [None]:
+                        who = load_look(root, name, look, kind)
+                        own = str((looks.get(look) or {}).get("description") or "").strip()
+                        views = []
+                        for view in (BASE, *who.views):
+                            place = find(Slot(kind=kind, name=name, look=look, view=view))
+                            stale = view != BASE and pictures.is_stale(
+                                who.picture(view), who.picture(BASE)
+                            )
+                            views.append({"view": view, "stale": stale, **shown(place)})
+                        entry["looks"].append({"look": look, "description": own, "views": views})
+                except ComicError as e:
+                    entry["error"] = str(e)
+        return found
+
+    def issue_state(name: str) -> dict:
+        folder = project.issue(name)
+        path = folder / "script.yml"
+        text = path.read_text(encoding="utf-8")
+        state = {"name": name, "text": text, "version": _version(text), "pages": []}
+        try:
+            script, style = load_script(path), project.style()
+            state["title"] = script.title or name
+            state["advice"] = script_advice(script, project)
+            for p in script.pages:
+                panels = []
+                for item in lay_out(p, style.size, style.margin, style.gutter):
+                    panel, r = item.panel, item.rect
+                    if panel.rows:
+                        continue
+                    place = Place(
+                        f"panel/{name}/{panel.id}",
+                        panel.id,
+                        folder / "candidates" / panel.id,
+                        folder / "panels" / f"{panel.id}.png",
+                    )
+                    who = [
+                        {"kind": kind, "name": c.name, "look": c.look, "view": c.view}
+                        for kind, group in (
+                            ("character", panel.characters),
+                            ("thing", panel.things),
+                        )
+                        for c in group
+                    ]
+                    panels.append(
+                        {
+                            "id": panel.id,
+                            "position": panel.position,
+                            "scene": panel.scene,
+                            "given": panel.picture,
+                            "cast": who,
+                            "refs": panel.refs,
+                            "words": [w.text for w in panel.words],
+                            "advice": scene_advice(panel),
+                            "shape": r.w / r.h,
+                            "rect": [
+                                r.x / style.size[0],
+                                r.y / style.size[1],
+                                r.w / style.size[0],
+                                r.h / style.size[1],
+                            ],
+                            **shown(place),
+                        }
+                    )
+                state["pages"].append({"number": p.number, "panels": panels})
+        except ComicError as e:
+            state["error"] = str(e).replace(f"{root}/", "")
+        return state
+
+    @app.get("/", response_class=HTMLResponse)
+    def index() -> str:
+        return page
+
+    @app.get("/api/state")
+    def state(issue: str | None = None) -> dict:
+        names = sorted(p.parent.name for p in (root / "issues").glob("[!.]*/script.yml"))
+        result = {"version": __version__, "folder": root.name, "issues": names, "cast": cast()}
+        own = read_yaml(root / "style.yml")
+        own = own if isinstance(own, dict) else {}
+        result["look"] = {
+            "art": own.get("art"),
+            "words": str(own.get("words") or ""),
+            "negative": str(own.get("negative") or ""),
+            "model": own.get("model") or "",
+            "ref_model": own.get("ref_model") or "",
+            "candidates": own.get("candidates", 4),
+            "arts": [
+                {"name": n, "about": a.about, "words": a.words, "negative": a.negative}
+                for n, a in ARTS.items()
+            ],
+        }
+        try:
+            project.style()
+        except ComicError as e:
+            result["look"]["error"] = str(e).replace(f"{root}/", "")
+        if names:
+            result["issue"] = issue_state(issue if issue in names else names[0])
+        return result
+
+    @app.get("/api/jobs")
+    def jobs() -> list[dict]:
+        return queue.list()
+
+    @app.get("/api/models")
+    def list_models() -> dict:
+        """Asked for once, and empty with the reason when the server cannot be reached."""
+        try:
+            settings = pictures._limn_settings(project.style().provider)
+            name = settings["provider"]
+            if name not in models:
+                models[name] = limn.core.list_models(settings)
+            return {"models": models[name], "usual": settings.get("model"), "error": ""}
+        except (ComicError, ProviderError, ValueError, OSError) as e:
+            return {"models": [], "usual": None, "error": str(e)}
+
+    @app.get("/file/{path:path}")
+    def file(path: str) -> FileResponse:
+        """A picture, its record or a book. Nothing else, and nothing outside the project."""
+        full = (root / path).resolve()
+        hidden = any(part.startswith(".") for part in Path(path).parts)
+        wanted = full.suffix in (".png", ".json", ".pdf")
+        if hidden or not wanted or not full.is_relative_to(root) or not full.is_file():
+            raise ComicError("there is no such file")
+        return FileResponse(full, headers={"Cache-Control": "private, max-age=86400"})
+
+    @app.get("/sample/{name}.jpg")
+    def sample(name: str) -> Response:
+        if name not in ARTS:
+            raise ComicError("there is no such style")
+        data = (resources.files("panelwright") / "app" / f"{name}.jpg").read_bytes()
+        return Response(data, media_type="image/jpeg")
+
+    @app.get("/api/page/{issue}/{number}.png")
+    def draw(issue: str, number: int) -> Response:
+        folder = project.issue(issue)
+        style = replace(project.style(), dpi=PREVIEW_DPI)
+        script = load_script(folder / "script.yml")
+        found = next((p for p in script.pages if p.number == number), None)
+        if found is None:
+            raise ComicError(f"there is no page {number}")
+        with drawing:
+            pdf, out = io.BytesIO(), io.BytesIO()
+            books.write_reading_pdf(pdf, [compose(found, style, root, folder)], style, "")
+            with pypdfium2.PdfDocument(pdf.getvalue()) as document:
+                document[0].render(scale=PREVIEW_DPI / 72).to_pil().save(out, "PNG")
+        return Response(out.getvalue(), media_type="image/png")
+
+    # Changing
+
+    @app.post("/api/look")
+    async def set_look(request: Request) -> dict:
+        data = await request.json()
+        known = {"art", "words", "negative", "model", "ref_model", "candidates"}
+        values = {k: v for k, v in data.items() if k in known}
+        set_values(root / "style.yml", values, load_style)
+        return {}
+
+    @app.post("/api/cast")
+    def add_cast(new: Describe) -> dict:
+        if new.kind not in FOLDERS:
+            raise ComicError(f"unknown kind '{new.kind}'")
+        if not NAME.fullmatch(new.name):
+            raise ComicError("a name may have only letters, digits, - and _")
+        if not new.description.strip():
+            raise ComicError("describe it in a few words first")
+        folder = root / FOLDERS[new.kind] / new.name
+        if folder.exists():
+            raise ComicError(f"there is already a {new.kind} called '{new.name}'")
+        folder.mkdir(parents=True)
+        path = folder / f"{new.kind}.yml"
+        path.write_text("{}\n", encoding="utf-8")
+        values = {"description": new.description.strip(), "seed": random.randrange(1, 100_000)}
+        path.write_text("# Written by the app. Edit it here or there.\n", encoding="utf-8")
+        set_values(path, values, read_yaml)
+        return {}
+
+    @app.post("/api/describe")
+    def describe(new: Describe) -> dict:
+        """Change a description. Without a look, the part that is true of every look."""
+        if new.kind not in FOLDERS or not NAME.fullmatch(new.name):
+            raise ComicError(f"there is no {new.kind} '{new.name}'")
+        path = root / FOLDERS[new.kind] / new.name / f"{new.kind}.yml"
+        data = read_yaml(path)
+        looks = (data.get("looks") or {}) if isinstance(data, dict) else {}
+        if new.look is not None and new.look not in looks:
+            raise ComicError(f"{new.name} has no look '{new.look}'")
+        if new.look is None and not looks and not new.description.strip():
+            raise ComicError("describe it in a few words")
+        under = () if new.look is None else ("looks", new.look)
+        set_values(path, {"description": new.description.strip()}, read_yaml, under)
+        return {}
+
+    @app.post("/api/scene")
+    def scene(new: Scene) -> dict:
+        path = project.issue(new.issue) / "script.yml"
+        set_scene(path, new.position, new.scene.strip(), load_script)
+        return {}
+
+    @app.post("/api/script")
+    def save_script(new: Script) -> Response:
+        path = project.issue(new.issue) / "script.yml"
+        if _version(path.read_text(encoding="utf-8")) != new.version:
+            said = "The script has changed since you opened it. Copy your words, then reload"
+            return JSONResponse({"error": said}, 409)
+        replace_file(path, new.text, load_script)
+        return JSONResponse({})
+
+    @app.post("/api/make")
+    def make(ask: Make) -> dict:
+        place = find(ask.slot)
+        style = project.style()
+        refs = [_inside(root, ref) for ref in ask.refs]
+        notes: list[str] = []
+
+        def recipe() -> dict:
+            here, now = find(ask.slot), project.style()
+            if ask.change is not None:
+                order = pictures.to_change(ask.change, here.folder, here.target, ask.start, refs)
+                if here.look:
+                    order = replace(order, model=here.look.model, seed=here.look.seed)
+            elif here.look:
+                order = pictures.order_view(here.look, ask.slot.view, now)
+            else:
+                folder = project.issue(ask.slot.issue)
+                script = load_script(folder / "script.yml")
+                order = pictures.order_panel(
+                    here.placed.panel, here.placed.rect, script, now, project, folder
+                )
+            notes[:] = order.notes
+            seed = pictures.fresh_seed(order.seed, here.folder)
+            order = replace(order, seed=seed, model=ask.model or order.model)
+            return pictures.recipe(order, now, project)
+
+        label = f"{place.label}: {ask.change}" if ask.change else place.label
+        count, timeout = ask.count or style.candidates, style.settings.get("timeout")
+        job = queue.add(place.key, label, recipe, count, place.folder, timeout)
+        job.notes[:0] = notes
+        return {"job": job.id}
+
+    @app.delete("/api/jobs/{number}")
+    def stop(number: int) -> dict:
+        queue.stop(number)
+        return {}
+
+    @app.post("/api/pick")
+    def pick(ask: Pick) -> dict:
+        place = find(ask.slot)
+        pictures.choose(place.folder, ask.number, place.target)
+        return {}
+
+    @app.post("/api/upload")
+    async def upload(
+        request: Request,
+        kind: str,
+        name: str,
+        look: str | None = None,
+        view: str = BASE,
+        issue: str | None = None,
+    ) -> dict:
+        place = find(Slot(kind=kind, name=name, look=look, view=view, issue=issue))
+        data = bytearray()
+        async for piece in request.stream():
+            data += piece
+            if len(data) > MOST_UPLOAD:
+                raise ComicError("that picture is too big. Save it smaller and try again")
+        most = pictures.OWN_REF if place.look else pictures.OWN_PANEL
+        number = pictures.add_own(place.folder, io.BytesIO(data), most)
+        pictures.choose(place.folder, number, place.target)
+        return {"number": number}
+
+    @app.post("/api/book")
+    def make_book(ask: Issue) -> dict:
+        folder = project.issue(ask.issue)
+        style, script = project.style(), load_script(folder / "script.yml")
+        out = folder / "book"
+        reading, booklet = out / f"{folder.name}.pdf", out / f"{folder.name}-booklet.pdf"
+        with drawing:
+            pages = [compose(p, style, root, folder) for p in script.pages]
+            books.choose_sheet(style.size, None)
+            out.mkdir(exist_ok=True)
+            title = script.title or folder.name
+            books.write_reading_pdf(str(reading), pages, style, title)
+            made = books.write_booklet_pdf(str(booklet), pages, style, title, None)
+        return {
+            "reading": url(reading),
+            "booklet": url(booklet),
+            "sheets": made.sheets,
+            "sheet": made.sheet.upper(),
+            "trim": made.trim,
+            "blanks": made.blanks,
+            "warnings": [w for p in pages for w in p.warnings],
+        }
+
+    return app
+
+
+def _version(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _inside(root: Path, path: str) -> Path:
+    full = (root / path).resolve()
+    if not full.is_relative_to(root) or full.suffix != ".png" or not full.is_file():
+        raise ComicError(f"there is no picture {path}")
+    return full

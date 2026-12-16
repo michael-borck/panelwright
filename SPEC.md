@@ -18,9 +18,9 @@ The app, in the order a person meets it:
 4. **Pictures.** Make candidates for a panel, pick one, or ask for one change to it. Pictures are made in a queue, so the person can carry on.
 5. **Book.** Read it, then save the PDFs.
 
-How it would be built: `panelwright serve`, a local web page over the code that exists, then a Tauri window round it. limn's desktop app already works this way. Cartwright is all TypeScript, so its shell can be copied but not its insides.
+How it is built: `panelwright serve` is a local web page over the same code as the commands, laid out like Cartwright with tabs on the left and the result always in view on the right. It covers Cast, Pictures and Book, and edits the script as text. Still to come: a story typed or pasted and split into panels, dragging gutters and captions on the page, starting and opening projects from the page, and a Tauri window round it, as limn's desktop app has.
 
-The story step needs a language model, which nothing here uses yet. It would be the person's own choice of provider, as limn does for pictures, and the app has to work without one for somebody who writes the script themselves.
+The story step needs a language model, which nothing here uses yet. It would be the person's own choice of provider, as limn does for pictures, and the app has to work without one for somebody who writes the script themselves. AI help has levels, as Cartwright's has: off, a tutor that only explains, suggestions to accept or not, and writing. The person brings their own key.
 
 ## What making the first comic has taught
 
@@ -170,6 +170,7 @@ Choose the size before making pictures. Layouts are shares of the page, so chang
 | `page` | Lays out pages with borders, gutters, captions and balloons. Panels with no picture get a labelled placeholder |
 | `book` | Makes a reading PDF, and a booklet PDF to print double-sided, fold and staple |
 | `regenerate` | Makes a panel again from its saved settings |
+| `serve` | Opens the app on this computer |
 | `styles` | Lists the ready-made art styles and their words |
 
 `character`, `thing` and `panel` also take `--change` to alter one thing in a picture, and `--upload` to use a person's own.

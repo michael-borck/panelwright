@@ -32,6 +32,7 @@ art: ART
 # words: "charcoal drawing on rough grey paper, deep shadows, no text"
 # negative: "text, letters, logo, watermark, frame, colour, photo"
 # model: the model's name. Without it, limn uses its own default
+# ref_model: another one to use when there are reference pictures, as there are for most panels
 # provider: one of the names under `providers` in ~/.limn.yaml
 candidates: 4        # how many pictures to offer each time
 # settings:          # passed to limn as they are: steps, cfg_scale, sampler, scheduler,

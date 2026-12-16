@@ -55,6 +55,7 @@ class Style:
     words: str  # starts every prompt
     negative: str
     model: str | None  # None leaves the choice to limn's own settings
+    ref_model: str | None  # used in its place when there are reference pictures
     provider: str | None
     candidates: int
     settings: dict  # passed to limn as they are
@@ -87,7 +88,7 @@ def load_style(path: Path) -> Style:
     problems = Problems(path)
     known = {
         "size", "margin", "gutter", "border", "paper", "ink", "page_numbers", "dpi", "min_size",
-        "lettering", "art", "words", "negative", "model", "provider", "candidates", "settings",
+        "lettering", "art", "words", "negative", "model", "ref_model", "provider", "candidates", "settings",
     }  # fmt: skip
     data = problems.mapping(read_yaml(path) or {}, known, "")
 
@@ -160,6 +161,7 @@ def load_style(path: Path) -> Style:
         words=own_or("words"),
         negative=own_or("negative"),
         model=data.get("model"),
+        ref_model=data.get("ref_model"),
         provider=data.get("provider"),
         candidates=round(number("candidates", 4)),
         settings=problems.mapping(data.get("settings") or {}, LIMN_SETTINGS, "settings"),

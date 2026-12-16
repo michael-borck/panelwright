@@ -26,6 +26,24 @@ uv run panelwright new ~/my-comic --size a5 --issue 01
 
 Then write `issues/01/script.yml`. The script has to be YAML, but your first draft does not: [Writing a script](docs/writing-a-script.md) explains how to get from one to the other, and how to write scenes an image model can draw. [`SPEC.md`](SPEC.md) lists every key. `panelwright check` suggests improvements.
 
+## The app
+
+```sh
+panelwright serve --project ~/my-comic
+```
+
+This opens the whole workflow on a web page, which only your own computer can reach. The comic's pages stay in view on the right, and clicking a panel opens it.
+
+| Tab | What you do there |
+| --- | --- |
+| Story | Edit the script and see suggestions |
+| Look | Choose an art style or write your own words, and choose the models |
+| Cast | Describe characters and things, then make, upload, choose and change their pictures |
+| Pictures | The same for each panel |
+| Book | Make the PDFs |
+
+Pictures are made in a queue, so you can carry on while they arrive. The app and the commands below work on the same files, and you can mix them.
+
 ## Make the pictures
 
 Set up [limn](https://github.com/michael-borck/limn) first: `~/.limn.yaml` says which server to use. Describe a character in `characters/<name>/character.yml`, as [the example](example/characters/keeper/character.yml) does. Then, inside the project:

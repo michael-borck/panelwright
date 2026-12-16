@@ -1,0 +1,15 @@
+{
+  "prompt": "1980s American adventure comic book art, realistic proportions, bold black brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright palette, simple uncluttered detail, clean white paper, no text. An old round tin kettle with one deep dent in its side, a short curved spout, a flat lid with a round black knob, and an arched wire handle with a wooden grip. The whole object, seen a little from above. One object alone on a plain pale background, nothing else in the picture.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "flux-2-klein-4b",
+  "size": [
+    1024,
+    1024
+  ],
+  "seed": 1885,
+  "settings": {},
+  "refs": [],
+  "limn": "0.5.1",
+  "picture_sha256": "a3e9f1add7939b817a1ba617c7b9dc5707786051eb362df7549101d11a6f4200"
+}

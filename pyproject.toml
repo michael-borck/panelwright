@@ -12,19 +12,26 @@ license-files = ["LICENSE", "src/panelwright/fonts/OFL-*.txt"]
 authors = [{ name = "Michael Borck" }]
 requires-python = ">=3.10"
 dependencies = [
+    "fastapi>=0.110",
     "limn>=0.5.0",
     "pillow>=10.0",
     "pypdfium2>=4.30",
     "pyyaml>=6.0",
     "reportlab>=4.0",
+    "ruamel-yaml>=0.18",
     "typer>=0.9",
+    "uvicorn>=0.29",
 ]
 
 [project.scripts]
 panelwright = "panelwright.cli:app"
 
 [dependency-groups]
-dev = ["pytest>=8.4", "ruff>=0.12"]
+dev = [
+    "httpx>=0.27",
+    "pytest>=8.4",
+    "ruff>=0.12",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/panelwright"]

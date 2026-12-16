@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import functools
+import socket
 import sys
+import threading
 from dataclasses import replace
 from pathlib import Path
 
@@ -66,6 +68,41 @@ def new(
     """Start a comic project."""
     script = create_project(folder, size, issue, art)
     typer.echo(f"Started {folder}. Write the script in {script}, then run `panelwright page`.")
+
+
+@app.command()
+@explained
+def serve(
+    project: Path | None = PROJECT,
+    port: int = typer.Option(8420, help="Where to listen. The next free one is used if taken."),
+    open_page: bool = typer.Option(True, "--open/--no-open", help="Open it in the browser."),
+) -> None:
+    """Open the app: the whole workflow on a web page, on this computer only."""
+    import uvicorn  # here, so that the other commands start quickly
+
+    from .serve import create_app
+
+    made = create_app(Project.find(project))
+    sock = _listen(port)
+    address = f"http://127.0.0.1:{sock.getsockname()[1]}/"
+    typer.echo(f"Panelwright is at {address}  (Ctrl+C to stop)")
+    if open_page:
+        threading.Timer(0.8, typer.launch, [address]).start()
+    server = uvicorn.Server(uvicorn.Config(made, log_level="warning"))
+    server.run(sockets=[sock])
+
+
+def _listen(port: int) -> socket.socket:
+    for number in (*range(port, min(port + 20, 65536)), 0):
+        sock = socket.socket()
+        if sys.platform != "win32":  # there it would let two programs share a port
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("127.0.0.1", number))
+            return sock
+        except OSError:
+            sock.close()
+    raise ComicError("no free port to listen on")
 
 
 @app.command()
@@ -272,7 +309,7 @@ def _cast(
         return
     style = comic.style()
     if change is not None:
-        order = _change(change, folder, target, start, ref)
+        order = pictures.to_change(change, folder, target, start, _whole(ref))
         order = replace(order, model=who.model, seed=who.seed)
     else:
         order = pictures.order_view(who, view, style)
@@ -309,7 +346,7 @@ def panel(
         _pick(candidates, pick, target)
         return
     if change is not None:
-        order = _change(change, candidates, target, start, ref)
+        order = pictures.to_change(change, candidates, target, start, _whole(ref))
     else:
         order = pictures.order_panel(found.panel, found.rect, script, style, comic, folder)
     _offer(order, style, comic, candidates, target, count, model, seed, dry_run)
@@ -359,18 +396,8 @@ def _one_job(
         raise ComicError("--from and --ref go with --change")
 
 
-def _change(
-    change: str, folder: Path, target: Path, start: int | None, refs: list[Path] | None
-) -> pictures.Order:
-    if start is not None:
-        source = folder / f"{start}.png"
-        if not source.is_file():
-            raise ComicError(f"there is no candidate {start} in {folder}")
-    elif target.is_file():
-        source = pictures.as_candidate(folder, target)
-    else:
-        raise ComicError(f"there is no {target} to change yet. Pick one, or say --from")
-    return pictures.order_change(change, source, [r.resolve() for r in refs or []], None, None)
+def _whole(refs: list[Path] | None) -> list[Path]:
+    return [r.resolve() for r in refs or []]
 
 
 def _offer(
@@ -385,7 +412,8 @@ def _offer(
     dry_run: bool,
 ) -> None:
     """Make candidates and let the person choose. Nothing is ever chosen for them."""
-    order = replace(order, model=model or order.model, seed=order.seed if seed is None else seed)
+    seed = pictures.fresh_seed(order.seed, folder) if seed is None else seed
+    order = replace(order, model=model or order.model, seed=seed)
     for note in order.notes:
         typer.secho(f"Note: {note}", fg="yellow", err=True)
     wanted = pictures.recipe(order, style, comic)

@@ -12,7 +12,8 @@ import math
 import random
 import shutil
 import sys
-from collections.abc import Iterator
+import threading
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -35,6 +36,8 @@ WIDEST = 2.5  # models lose the plot on longer shapes, so past this the picture 
 STEP = 32
 OWN_REF, OWN_PANEL = 1536, 4096  # the most pixels kept of a person's own picture
 TIMEOUT = 600  # seconds. The first picture after a server starts can take minutes
+
+_numbering = threading.Lock()  # the app makes a picture while a person uploads another
 
 
 @dataclass
@@ -194,7 +197,10 @@ def recipe(order: Order, style: Style, project: Project) -> dict:
         "prompt": order.prompt,
         "negative": style.negative or settings.get("negative"),
         "provider": settings["provider"],
-        "model": order.model or style.model or settings.get("model"),
+        "model": order.model
+        or (style.ref_model if order.refs else None)
+        or style.model
+        or settings.get("model"),
         "size": list(order.size),
         "seed": order.seed,
         "settings": {k: values[k] for k in sorted(values) if values[k] is not None},
@@ -231,8 +237,17 @@ def _limn_settings(provider: str | None) -> dict:
     return resolve_settings(config, provider)
 
 
+def _to_stderr(said: str) -> None:
+    print(said, file=sys.stderr)
+
+
 def make(
-    wanted: dict, count: int, root: Path, folder: Path, timeout: float | None = None
+    wanted: dict,
+    count: int,
+    root: Path,
+    folder: Path,
+    timeout: float | None = None,
+    say: Callable[[str], None] = _to_stderr,
 ) -> Iterator[int]:
     """Ask for pictures one at a time, saving each as a numbered candidate as it arrives."""
     refs = []
@@ -259,7 +274,7 @@ def make(
     folder.mkdir(parents=True, exist_ok=True)
     for seed in range(first, first + count):
         try:
-            images = _ask(wanted["prompt"], {**settings, "seed": seed}, refs or None)
+            images = _ask(wanted["prompt"], {**settings, "seed": seed}, refs or None, say)
         except (ProviderError, ValueError) as e:
             raise ComicError(f"limn could not make the picture: {e}") from None
         if not images:
@@ -275,7 +290,7 @@ def make(
         yield _keep(folder, data, record)
 
 
-def _ask(prompt: str, settings: dict, refs: list[bytes] | None) -> list:
+def _ask(prompt: str, settings: dict, refs: list[bytes] | None, say: Callable[[str], None]) -> list:
     """Ask limn, and once more if the server was short of memory, which changing models can cause."""
     try:
         return generate(prompt, settings, refs=refs)
@@ -284,7 +299,7 @@ def _ask(prompt: str, settings: dict, refs: list[bytes] | None) -> list:
             raise
         # Said aloud, because whoever runs the server will want to know.
         now = datetime.now().astimezone().strftime("%H:%M:%S %z")
-        print(f"Note: the server ran out of memory at {now}. Asking again: {e}", file=sys.stderr)
+        say(f"Note: the server ran out of memory at {now}. Asking again: {e}")
     return generate(prompt, settings, refs=refs)
 
 
@@ -310,16 +325,22 @@ def numbers(folder: Path) -> list[int]:
     return sorted(int(p.stem) for p in folder.glob("*.png") if p.stem.isdigit())
 
 
+def fresh_seed(seed: int | None, folder: Path) -> int | None:
+    """A fixed seed moved on past the pictures already made, or "make more" would repeat them."""
+    return None if seed is None else seed + max(numbers(folder), default=0)
+
+
 def _keep(folder: Path, data: bytes, record: dict | None) -> int:
-    number = max(numbers(folder), default=0) + 1
-    (folder / f"{number}.png").write_bytes(data)
+    with _numbering:
+        number = max(numbers(folder), default=0) + 1
+        (folder / f"{number}.png").write_bytes(data)
     if record is not None:
         text = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
         (folder / f"{number}.json").write_text(text, encoding="utf-8")
     return number
 
 
-def add_own(folder: Path, source: Path, most: int) -> int:
+def add_own(folder: Path, source: Path | io.BytesIO, most: int) -> int:
     """Keep a person's own picture as a candidate, `most` pixels on its longer side.
 
     It is drawn afresh, so anything hidden in the file, such as where a photo was taken, is lost."""
@@ -329,7 +350,8 @@ def add_own(folder: Path, source: Path, most: int) -> int:
     except FileNotFoundError:
         raise ComicError(f"there is no picture {source}") from None
     except (OSError, ValueError, Image.DecompressionBombError):
-        raise ComicError(f"{source} is not a picture this can read. Try a PNG or a JPEG") from None
+        what = source if isinstance(source, Path) else "that"
+        raise ComicError(f"{what} is not a picture this can read. Try a PNG or a JPEG") from None
     whole.thumbnail((most, most))
     flat = Image.new("RGB", whole.size, "#ffffff")
     flat.paste(whole, mask=whole.getchannel("A"))
@@ -357,16 +379,40 @@ def choose(folder: Path, number: int, target: Path) -> None:
         shutil.copyfile(source.with_suffix(".json"), record)
 
 
+def chosen(folder: Path, target: Path) -> int | None:
+    """Which candidate the chosen picture is a copy of."""
+    if not target.is_file():
+        return None
+    size = target.stat().st_size
+    same = [n for n in numbers(folder) if (folder / f"{n}.png").stat().st_size == size]
+    data = target.read_bytes() if same else b""
+    return next((n for n in same if (folder / f"{n}.png").read_bytes() == data), None)
+
+
 def as_candidate(folder: Path, target: Path) -> Path:
     """The candidate a chosen picture came from, which stays put when another is chosen."""
-    data = target.read_bytes()
-    for n in numbers(folder):
-        if (folder / f"{n}.png").read_bytes() == data:
-            return folder / f"{n}.png"
-    folder.mkdir(parents=True, exist_ok=True)
-    record = target.with_suffix(".json")
-    number = _keep(folder, data, read_record(record) if record.is_file() else None)
+    number = chosen(folder, target)
+    if number is None:
+        folder.mkdir(parents=True, exist_ok=True)
+        record = target.with_suffix(".json")
+        kept = read_record(record) if record.is_file() else None
+        number = _keep(folder, target.read_bytes(), kept)
     return folder / f"{number}.png"
+
+
+def to_change(
+    change: str, folder: Path, target: Path, start: int | None, refs: list[Path]
+) -> Order:
+    """Alter the chosen picture, or the candidate numbered `start`."""
+    if start is not None:
+        source = folder / f"{start}.png"
+        if not source.is_file():
+            raise ComicError(f"there is no candidate {start} in {folder}")
+    elif target.is_file():
+        source = as_candidate(folder, target)
+    else:
+        raise ComicError(f"there is no {target} to change yet. Pick one, or say --from")
+    return order_change(change, source, refs, None, None)
 
 
 def is_stale(view: Path, base: Path) -> bool:

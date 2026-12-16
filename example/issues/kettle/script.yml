@@ -16,7 +16,7 @@ pages:
           - characters: [{name: keeper, look: indoors, view: 3q}]
             name: stove
             things: [kettle, stove]
-            scene: inside a small lighthouse kitchen at night, a curved white stone wall behind, warm lamp light. The keeper sets a dented tin kettle on a black iron stove
+            scene: inside a small lighthouse kitchen at night, a curved white stone wall behind, warm lamp light. The keeper sets an old blue kettle on a black iron stove
             balloons:
               - {who: keeper, text: "Ten minutes. Then the lamp, then the log.", tail: [0.55, 0.5]}
       # A panel can hold rows of its own. Its words go across the whole group.
@@ -26,12 +26,12 @@ pages:
               - panels:
                   - name: kettle-1
                     things: [kettle, stove]
-                    scene: close view of a dented tin kettle on a black iron stove, warm lamp light, white stone wall behind, everything still
+                    scene: close view of an old blue kettle on a black iron stove, warm lamp light, white stone wall behind, everything still
                   - name: kettle-2
-                    scene: the same close view of the dented tin kettle on the black iron stove, a thin thread of steam rising from its spout
+                    scene: the same close view of the old blue kettle on the black iron stove, a thin thread of steam rising from its spout
                     refs: [kettle-1]
                   - name: kettle-3
-                    scene: the same close view of the dented tin kettle on the black iron stove, its lid lifting on a burst of steam
+                    scene: the same close view of the old blue kettle on the black iron stove, its lid lifting on a burst of steam
                     refs: [kettle-1]
             captions:
               - {text: "It kept better time than the clock did.", at: bottom}

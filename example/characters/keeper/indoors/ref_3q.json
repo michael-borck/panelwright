@@ -1,0 +1,20 @@
+{
+  "prompt": "1980s American adventure comic book art, realistic proportions, bold black brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright palette, simple uncluttered detail, clean white paper, no text. The same character as in the reference picture: same face, hair, build and clothes. A lighthouse keeper of about sixty, lean, with a short white beard and heavy eyebrows, a navy wool jumper darned at the elbows, grey trousers with braces, thick socks. Full figure, standing, turned three-quarters to one side. One character alone on a plain pale background, nothing else in the picture.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "qwen-image-edit-2511-Q4_K_M",
+  "size": [
+    832,
+    1248
+  ],
+  "seed": 1881,
+  "settings": {},
+  "refs": [
+    {
+      "path": "characters/keeper/indoors/base.png",
+      "sha256": "b42f6404be8aea24aa9605214df5ad81f15f124855c34724cd3f2289ce6065f3"
+    }
+  ],
+  "limn": "0.5.1",
+  "picture_sha256": "4a1f47f77cf89d16421c190e160b7e9dcf23a81c7404a969e7ea323b41a21838"
+}
