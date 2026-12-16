@@ -1,0 +1,103 @@
+# Panelwright: specification
+
+A first draft, 2026-12-16. Anything here can change.
+
+## Aim
+
+Make short comics in which a character stays the same from panel to panel and from issue to issue, and make them repeatable: every page can be rebuilt from files kept in git.
+
+## Rules
+
+1. **limn is the only image engine**, called through its Python API. Panelwright passes on a model name, settings and reference images. It knows nothing about SwarmUI, IP-Adapter or how a given model takes a reference.
+2. **The image model never draws text**, balloons or panel borders. Panelwright draws those itself.
+3. **A person picks every picture.** The tool offers candidates and records the choice.
+4. **Everything needed to regenerate a panel is saved** beside it. The same settings may still give a slightly different picture on another server or model version, so the chosen picture is kept too.
+5. **The tool and the comics live apart.** This repo holds the tool and a small example. A game's script, characters and art live in that game's repo.
+
+## Files in a comic project
+
+    comics/
+      style.yml                  style words, model, page size, fonts, defaults
+      characters/<name>/
+        character.yml            description, seed, model, notes
+        ref_front.png  ref_3q.png  ref_profile.png  ref_face.png
+      issues/<issue>/
+        script.yml               pages, rows, panels, words
+        candidates/              pictures not chosen; not kept in git
+        panels/p01-03.png        the chosen picture
+        panels/p01-03.json       the exact settings that made it
+        pages/page-01.png        built; can be remade at any time
+
+A character may have more than one look (Calder in diving kit, Calder bare-faced, Calder at 55). Each look has its own description and reference views.
+
+## Page layout
+
+A page is a list of rows. Each row has a height and each panel in it has a width, both as shares of the space.
+
+- **Regular grid:** every row and panel has the same share.
+- **Dynamic layout:** shares differ, so a big moment gets a big panel.
+- **Splash:** one row, one panel.
+- **Tall panel beside a stack:** a panel may itself hold rows.
+
+Named presets cover the common cases. The layout fixes each panel's shape, and that shape sets the size asked of limn, so little is lost to cropping. Each panel can set a focus point for the crop.
+
+Example:
+
+```yaml
+pages:
+  - rows:
+      - height: 2
+        panels:
+          - scene: one small boat at anchor on a flat bright sea at dawn
+            captions: ["The Coral Sea. My first job that anyone paid for."]
+      - height: 1
+        panels:
+          - width: 1
+            characters: [{name: calder, look: boat, view: 3q}]
+            scene: on deck, checking the valve of a single tank
+          - width: 1
+            scene: close on a folded letter held under a thumb
+```
+
+A panel can also use a picture that already exists, such as a screenshot or a map drawn by a script, in place of a prompt.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `new` | Starts a comic project |
+| `character` | Makes a base picture, then each reference view from that picture. Any view can be picked or made again |
+| `panel` | Builds the prompt from style, character and scene, passes at most three references, makes several candidates, records the pick |
+| `page` | Lays out pages with borders, gutters, captions and balloons. Panels with no picture get a labelled placeholder |
+| `book` | Makes a reading PDF, and a booklet PDF to print double-sided, fold and staple |
+| `regenerate` | Makes a panel again from its saved settings |
+
+## Style
+
+- **First choice:** 1981 painted video game box art, as used for the Wake Diver and County Seat paintings.
+- **Fallback:** traditional comic art, with black outlines and a limited palette.
+
+The style lives in `style.yml`, so trying the other one means changing one file. An optional print pass (paper grain, halftone dots, shared palette) may help separate pictures look like one book.
+
+## Order of work
+
+1. **Pages from placeholders.** Read and check the script, lay out pages, set captions and balloons, make the PDFs. Needs no image model.
+2. **Pictures.** Connect limn's reference images, then build `character`, `panel` and `regenerate`.
+3. **Test on two pages.** Pages 1 and 3 of Wake Diver's *The Kittiwake*: a bare face, a full diving kit, and three near-identical panels in a row. Compare the models limn offers, and both styles.
+4. **Finish that comic**, then use the tool on a second game to find what was too particular to the first.
+
+## Starting points
+
+These are in the RetroVerse projects folder.
+
+- `wake-diver/docs/comics/`: the Kittiwake script and Ruth Calder's character sheet, both drafts.
+- `county-seat/tools/make_extras.py`: the code that made an eight-page comic PDF of painted panels with captions.
+- `last-spur/COMICS.md` and `many-worlds/docs/comics.md`: plans for later comics.
+
+limn's reference-image support (`generate(prompt, settings, refs=[bytes, ...])`) was written but not yet released on 2026-12-16. Step 2 depends on it.
+
+## Open questions
+
+- Page size: 4.75 x 6.5 inches fits inside the 5 x 6⅔ inch box. 5.5 x 8.5 inches folds from Letter paper with no trimming.
+- Which model keeps a character best: Qwen-Image-Edit, FLUX.2 Klein, or SDXL with a reference.
+- Which comic lettering font, with a licence that allows it to be shipped.
