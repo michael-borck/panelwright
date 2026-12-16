@@ -19,6 +19,7 @@ PLACE = "a narrow ship's corridor deep underwater, rusted walls, shafts of pale 
         (PLACE + "a diver raises a lamp, then lowers it", "one moment"),
         (PLACE + "a hole with nothing in it", "named"),
         (PLACE + "a door with a sign that says KEEP OUT", "spell"),
+        (PLACE + "a small round room with a lamp", "curved"),
         ("", "no scene"),
     ],
 )

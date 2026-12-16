@@ -93,7 +93,7 @@ def _rows(data, where: str, problems: Problems) -> list[Row]:
 
 def _panel(data, where: str, problems: Problems) -> Panel:
     known = {
-        "name", "width", "scene", "characters", "captions", "balloons", "picture", "focus", "refs",
+        "name", "width", "scene", "characters", "things", "captions", "balloons", "picture", "focus", "refs",
         "rows",
     }  # fmt: skip
     data = problems.mapping(data, known, where)
@@ -106,7 +106,7 @@ def _panel(data, where: str, problems: Problems) -> Panel:
     for n, w in enumerate(problems.items(data.get("balloons"), f"{where}, balloons"), 1):
         panel.words.append(_balloon(w, f"{where}, balloon {n}", problems))
     if "rows" in data:
-        for key in ("name", "scene", "characters", "picture", "focus", "refs"):
+        for key in ("name", "scene", "characters", "things", "picture", "focus", "refs"):
             if key in data:
                 problems.add(where, f"holds rows, so it cannot also have `{key}`")
         panel.rows = _rows(data["rows"], where, problems)
@@ -121,8 +121,20 @@ def _panel(data, where: str, problems: Problems) -> Panel:
             panel.id = name
     for n, ref in enumerate(problems.items(data.get("refs"), f"{where}, refs"), 1):
         panel.refs.append(_text(ref, f"{where}, ref {n}", problems))
-    for n, c in enumerate(problems.items(data.get("characters"), f"{where}, characters"), 1):
-        spot = f"{where}, character {n}"
+    panel.characters = _cast(data.get("characters"), f"{where}, character", problems)
+    panel.things = _cast(data.get("things"), f"{where}, thing", problems)
+    if data.get("picture") is not None:
+        panel.picture = _text(data["picture"], f"{where}, picture", problems)
+    if "focus" in data:
+        panel.focus = problems.point(data["focus"], f"{where}, focus") or panel.focus
+    return panel
+
+
+def _cast(data, where: str, problems: Problems) -> list[Character]:
+    """Characters or things: a name alone, or with a look and a view."""
+    cast = []
+    for n, c in enumerate(problems.items(data, f"{where}s"), start=1):
+        spot = f"{where} {n}"
         c = (
             {"name": c}
             if isinstance(c, str)
@@ -130,12 +142,8 @@ def _panel(data, where: str, problems: Problems) -> Panel:
         )
         if not c.get("name"):
             problems.add(spot, "has no name")
-        panel.characters.append(Character(str(c.get("name")), c.get("look"), c.get("view")))
-    if data.get("picture") is not None:
-        panel.picture = _text(data["picture"], f"{where}, picture", problems)
-    if "focus" in data:
-        panel.focus = problems.point(data["focus"], f"{where}, focus") or panel.focus
-    return panel
+        cast.append(Character(str(c.get("name")), c.get("look"), c.get("view")))
+    return cast
 
 
 def _text(value, where: str, problems: Problems) -> str:

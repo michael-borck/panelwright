@@ -1,4 +1,4 @@
-"""Characters: what they look like in words, and the reference pictures that hold them steady."""
+"""Characters and things: what they look like in words, and the pictures that hold them steady."""
 
 from __future__ import annotations
 
@@ -15,11 +15,17 @@ VIEWS = {
     "back": "full figure, standing, seen from behind",
     "face": "a close portrait seen from the front, the head and shoulders filling the whole picture",
 }
+THING_VIEWS = {
+    "side": "the whole object, seen exactly from the side",
+    "back": "the whole object, seen from behind",
+    "top": "the whole object, seen from straight above",
+}
+FOLDERS = {"character": "characters", "thing": "things"}
 
 
 @dataclass(frozen=True)
 class Look:
-    """One character in one set of clothes, or at one age."""
+    """One character in one set of clothes or at one age, or one thing in one state."""
 
     name: str
     look: str | None
@@ -27,10 +33,16 @@ class Look:
     seed: int | None
     model: str | None
     folder: Path  # where its pictures are
+    candidates: Path
+    kind: str = "character"  # or "thing"
 
     @property
     def label(self) -> str:
         return f"{self.name}, {self.look}" if self.look else self.name
+
+    @property
+    def views(self) -> dict[str, str]:
+        return VIEWS if self.kind == "character" else THING_VIEWS
 
     def picture(self, view: str) -> Path:
         return self.folder / (f"{BASE}.png" if view == BASE else f"ref_{view}.png")
@@ -38,18 +50,20 @@ class Look:
     def best(self, view: str | None) -> tuple[str, Path] | None:
         """The picture for a view, or the nearest thing to it that has been made.
 
-        The base comes last: it often has scenery, which then turns up in the panels."""
-        for option in (view, "front", *VIEWS, BASE):
+        A character's base comes last: it often has scenery, which then turns up in the panels.
+        A thing's base comes first, as it shows the thing best and most need no other."""
+        rest = ("front", *VIEWS, BASE) if self.kind == "character" else (BASE, *THING_VIEWS)
+        for option in (view, *rest):
             if option and self.picture(option).is_file():
                 return option, self.picture(option)
         return None
 
 
-def load_look(root: Path, name: str, look: str | None) -> Look:
-    folder = root / "characters" / name
-    path = folder / "character.yml"
+def load_look(root: Path, name: str, look: str | None, kind: str = "character") -> Look:
+    folder = root / FOLDERS[kind] / name
+    path = folder / f"{kind}.yml"
     if not path.is_file():
-        raise ComicError(f"there is no character '{name}'. Describe them in {path}")
+        raise ComicError(f"there is no {kind} '{name}'. Write its description in {path}")
     problems = Problems(path)
     shared = {"description", "seed", "model", "notes"}
     data = problems.mapping(read_yaml(path), shared | {"looks"}, "")
@@ -84,4 +98,6 @@ def load_look(root: Path, name: str, look: str | None) -> Look:
         seed=seed,
         model=chosen.get("model", data.get("model")),
         folder=folder / look if look else folder,
+        candidates=folder / "candidates" / (look or ""),
+        kind=kind,
     )

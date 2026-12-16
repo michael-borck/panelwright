@@ -21,7 +21,7 @@ import limn
 from limn.config import ConfigurationError, load_config, resolve_settings
 from limn.core import generate
 from limn.providers import ProviderError
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from .characters import BASE, VIEWS, Look, load_look
 from .checks import ComicError
@@ -33,6 +33,7 @@ MOST_REFS = 3
 PIXELS = 1024 * 1024  # what the models limn offers are trained near
 WIDEST = 2.5  # models lose the plot on longer shapes, so past this the picture is cropped
 STEP = 32
+OWN_REF, OWN_PANEL = 1536, 4096  # the most pixels kept of a person's own picture
 TIMEOUT = 600  # seconds. The first picture after a server starts can take minutes
 
 
@@ -65,12 +66,17 @@ def _sentences(*parts: str) -> str:
 
 
 def order_view(look: Look, view: str, style: Style) -> Order:
-    if view != BASE and view not in VIEWS:
-        raise ComicError(f"unknown view '{view}' (known: {BASE}, {', '.join(VIEWS)})")
-    plain = "One character alone on a plain pale background, nothing else in the picture"
-    size = picture_size(1 if view == "face" else 2 / 3)
+    if view != BASE and view not in look.views:
+        raise ComicError(f"unknown view '{view}' (known: {BASE}, {', '.join(look.views)})")
+    person = look.kind == "character"
+    plain = (
+        f"One {'character' if person else 'object'} alone on a plain pale background, nothing else "
+        "in the picture"
+    )
+    size = picture_size(2 / 3 if person and view != "face" else 1)
     if view == BASE:
-        prompt = _sentences(style.words, look.description, VIEWS["front"], plain)
+        shown = VIEWS["front"] if person else "The whole object, seen a little from above"
+        prompt = _sentences(style.words, look.description, shown, plain)
         return Order(prompt, size, model=look.model, seed=look.seed)
     base = look.picture(BASE)
     if not base.is_file():
@@ -80,8 +86,12 @@ def order_view(look: Look, view: str, style: Style) -> Order:
         same = "The same character as in the reference picture: same face, hair and collar"
         prompt = _sentences(style.words, VIEWS[view], same, plain)
         return Order(prompt, size, [base], look.model, look.seed)
-    same = "The same character as in the reference picture: same face, hair, build and clothes"
-    prompt = _sentences(style.words, same, look.description, VIEWS[view], plain)
+    same = (
+        "The same character as in the reference picture: same face, hair, build and clothes"
+        if person
+        else "The same object as in the reference picture: same shape, colours, parts and wear"
+    )
+    prompt = _sentences(style.words, same, look.description, look.views[view], plain)
     return Order(prompt, size, [base], look.model, look.seed)
 
 
@@ -113,18 +123,20 @@ def order_panel(
     if not panel.scene:
         raise ComicError(f"{panel.id} has no scene to draw")
     order = Order("", picture_size(rect.w / rect.h))
-    people, matches = [], []
-    for c in panel.characters:
-        look = load_look(project.root, c.name, c.look)
+    cast, matches = [], []
+    wanted = [(c, "character") for c in panel.characters] + [(t, "thing") for t in panel.things]
+    for c, kind in wanted:
+        look = load_look(project.root, c.name, c.look, kind)
         found = look.best(c.view)
         if found is None:
             order.notes.append(
-                f"{look.label} has no reference pictures, so only words describe them"
+                f"{look.label} has no reference pictures, so only words describe "
+                f"{'them' if kind == 'character' else 'it'}"
             )
         elif len(order.refs) == MOST_REFS:
             order.notes.append(f"{look.label}: no room for a reference, {MOST_REFS} is the most")
             found = None
-        elif found[0] == BASE:
+        elif found[0] == BASE and kind == "character":
             order.notes.append(
                 f"{look.label} has only a base picture. Its background may show up in the panel, "
                 "so make a view first"
@@ -134,11 +146,10 @@ def order_panel(
         if found:
             order.refs.append(found[1])
             number = len(order.refs)
-            people.append(
-                f"The character in reference picture {number}, unchanged: {look.description}"
-            )
+            what = "character" if kind == "character" else "object"
+            cast.append(f"The {what} in reference picture {number}, unchanged: {look.description}")
         else:
-            people.append(look.description)
+            cast.append(look.description)
     for ref in panel.refs:
         path = _panel_or_file(ref, panel, script, project, issue)
         if len(order.refs) == MOST_REFS:
@@ -148,7 +159,7 @@ def order_panel(
         matches.append(
             f"Match the place, the light and the view of reference picture {len(order.refs)}"
         )
-    order.prompt = _sentences(style.words, panel.scene, *people, *matches)
+    order.prompt = _sentences(style.words, panel.scene, *cast, *matches)
     return order
 
 
@@ -306,6 +317,26 @@ def _keep(folder: Path, data: bytes, record: dict | None) -> int:
         text = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
         (folder / f"{number}.json").write_text(text, encoding="utf-8")
     return number
+
+
+def add_own(folder: Path, source: Path, most: int) -> int:
+    """Keep a person's own picture as a candidate, `most` pixels on its longer side.
+
+    It is drawn afresh, so anything hidden in the file, such as where a photo was taken, is lost."""
+    try:
+        with Image.open(source) as image:
+            whole = ImageOps.exif_transpose(image).convert("RGBA")
+    except FileNotFoundError:
+        raise ComicError(f"there is no picture {source}") from None
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise ComicError(f"{source} is not a picture this can read. Try a PNG or a JPEG") from None
+    whole.thumbnail((most, most))
+    flat = Image.new("RGB", whole.size, "#ffffff")
+    flat.paste(whole, mask=whole.getchannel("A"))
+    out = io.BytesIO()
+    flat.save(out, "PNG")
+    folder.mkdir(parents=True, exist_ok=True)
+    return _keep(folder, out.getvalue(), None)
 
 
 def choose(folder: Path, number: int, target: Path) -> None:

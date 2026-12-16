@@ -21,6 +21,8 @@ class Words:
 
 @dataclass
 class Character:
+    """A character in a panel, or a thing."""
+
     name: str
     look: str | None = None
     view: str | None = None
@@ -31,6 +33,7 @@ class Panel:
     width: float = 1.0
     scene: str = ""
     characters: list[Character] = field(default_factory=list)
+    things: list[Character] = field(default_factory=list)
     words: list[Words] = field(default_factory=list)
     picture: str | None = None
     focus: tuple[float, float] = (0.5, 0.5)

@@ -33,6 +33,7 @@ Set up [limn](https://github.com/michael-borck/limn) first: `~/.limn.yaml` says 
 ```sh
 panelwright character keeper --look oilskins             # a base picture
 panelwright character keeper --look oilskins --view 3q   # a view, made from the base
+panelwright thing kettle                                 # a thing that must look the same each time
 panelwright panel p04-01                                 # a panel, made from the view
 panelwright regenerate p04-01                            # again, from its saved settings
 ```
@@ -47,6 +48,14 @@ panelwright panel p04-01 --from 3 --ref hat.png --change "Give him the hat in pi
 ```
 
 `--from` works on a candidate in place of the chosen picture, so a change can be made in steps. `--ref` adds a picture to copy from. The picture being changed is picture 1.
+
+To use a picture of your own for a character, a thing or a panel, give it with `--upload`. The copy that is kept leaves out anything hidden in the file, such as where a photo was taken.
+
+```sh
+panelwright thing kettle --upload ~/Pictures/kettle.jpg
+```
+
+A thing is described in `things/<name>/thing.yml`, and a panel lists it under `things`. After picking a picture, make the description match it: if the words say "dented" and the picture is not, the panels will wander between the two.
 
 To fill a panel by hand, save a picture as `issues/01/panels/p01-03.png` (page 1, panel 3), or by the panel's name if it has one.
 

@@ -349,3 +349,68 @@ def test_a_server_short_of_memory_is_asked_once_more(comic, limn, monkeypatch):
     assert "ran out of memory at" in out
     said += ["out of memory", "out of memory"]
     assert "out of memory" in run(comic, "panel", "hello", "--count", 1).output
+
+
+# Things, and a person's own pictures
+
+
+@pytest.fixture
+def kettle(comic):
+    folder = comic / "things/kettle"
+    folder.mkdir(parents=True)
+    (folder / "thing.yml").write_text("description: a dented tin kettle\nseed: 3\n")
+    script = comic / "issues/one/script.yml"
+    script.write_text(SCRIPT.replace("view: 3q}]", "view: 3q}], things: [kettle]"))
+    return folder
+
+
+def test_a_thing_is_drawn_once_then_shown_to_the_model_after_the_people(comic, limn, kettle):
+    assert "no reference pictures" in run(comic, "panel", "hello", "--dry-run").output
+    good(run(comic, "thing", "kettle", "--count", 1))
+    call = limn.calls[-1]
+    assert "One object alone" in call["prompt"] and "figure" not in call["prompt"]
+    assert call["settings"]["size"] == [1024, 1024]
+    good(run(comic, "thing", "kettle", "--pick", 1))
+
+    good(run(comic, "character", "ann", "--look", "coat", "--count", 1))
+    good(run(comic, "character", "ann", "--look", "coat", "--pick", 1))
+    out = good(run(comic, "panel", "hello", "--count", 1))
+    assert "kettle has only" not in out  # a thing needs no views
+    call = limn.calls[-1]
+    assert call["refs"][1] == (kettle / "base.png").read_bytes()
+    assert "object in reference picture 2, unchanged: a dented tin kettle" in call["prompt"]
+
+    good(run(comic, "thing", "kettle", "--view", "top", "--count", 1))
+    assert "straight above" in limn.calls[-1]["prompt"]
+    assert "unknown view 'face'" in run(comic, "thing", "kettle", "--view", "face").output
+
+
+def test_your_own_picture_is_used_without_its_hidden_details(comic, limn, kettle, tmp_path):
+    photo = tmp_path / "photo.jpg"
+    exif = Image.Exif()
+    exif[0x0112] = 6  # turned on its side
+    exif[0x010F] = "A Camera"
+    Image.new("RGB", (3000, 1500), "#aa3300").save(photo, exif=exif)
+    good(run(comic, "thing", "kettle", "--upload", photo))
+    assert limn.calls == []
+    with Image.open(kettle / "base.png") as image:
+        assert image.size == (768, 1536)
+        assert not image.getexif()
+    assert b"A Camera" not in (kettle / "base.png").read_bytes()
+    assert not (kettle / "base.json").exists()
+
+    # It can be changed like any other, and the views are made from it.
+    good(run(comic, "thing", "kettle", "--view", "base", "--change", "cleaner", "--count", 1))
+    good(run(comic, "thing", "kettle", "--view", "side", "--count", 1))
+    good(run(comic, "panel", "hello", "--upload", photo))
+    assert (comic / "issues/one/panels/hello.png").is_file()
+
+
+def test_uploads_that_cannot_work_are_refused(comic, limn, kettle, tmp_path):
+    words = tmp_path / "words.png"
+    words.write_text("not a picture")
+    assert "PNG or a JPEG" in run(comic, "thing", "kettle", "--upload", words).output
+    assert "no picture" in run(comic, "thing", "kettle", "--upload", tmp_path / "x.png").output
+    both = run(comic, "thing", "kettle", "--upload", words, "--pick", 1)
+    assert "one of" in both.output
+    assert not (kettle / "candidates").exists()

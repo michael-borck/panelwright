@@ -11,6 +11,7 @@ import re
 from .characters import BASE, load_look
 from .checks import ComicError
 from .model import Panel, Script
+from .pictures import MOST_REFS
 from .project import Project
 
 SHORT = 10  # words in a scene
@@ -53,6 +54,11 @@ def scene_advice(panel: Panel) -> list[str]:
             f"says '{said}'. Models often draw a thing because it was named, so say what is there "
             "instead, or put it under `negative` in style.yml"
         )
+    if said := _found("round (?:room|kitchen|cabin|chamber|hall|tower room)", scene):
+        advice.append(
+            f"says '{said}'. Models may put the whole picture in a round frame, so describe the "
+            "wall instead: 'a curved stone wall behind'"
+        )
     if said := _found("that (?:says|reads)|saying|lettered|the words?|written on it", scene):
         advice.append(f"says '{said}'. Models cannot spell, so put the words in a caption")
     return advice
@@ -69,18 +75,24 @@ def script_advice(script: Script, project: Project) -> list[str]:
                 advice.append(f"{panel.id}: {spoken} words to read. Could some go?")
             if panel.id == panel.position and not panel.picture:
                 unnamed.append(panel.id)
-            for c in panel.characters:
-                looks.setdefault((c.name, c.look), panel.id)
-    for (name, look), first in looks.items():
+            for kind, cast in (("character", panel.characters), ("thing", panel.things)):
+                for c in cast:
+                    looks.setdefault((kind, c.name, c.look), panel.id)
+            wanted = len(panel.characters) + len(panel.things) + len(panel.refs)
+            if wanted > MOST_REFS:
+                advice.append(
+                    f"{panel.id}: wants {wanted} reference pictures, and {MOST_REFS} is the most"
+                )
+    for (kind, name, look), first in looks.items():
         try:
-            who = load_look(project.root, name, look)
+            who = load_look(project.root, name, look, kind)
         except ComicError as e:
             advice.append(f"{first}: {e}")
             continue
         best = who.best(None)
         if best is None:
-            advice.append(f"{who.label}: no reference pictures yet. Make them with `character`")
-        elif best[0] == BASE:
+            advice.append(f"{who.label}: no reference pictures yet. Make them with `{kind}`")
+        elif best[0] == BASE and kind == "character":
             advice.append(f"{who.label}: only a base picture. Make a view, such as --view 3q")
     if unnamed:
         advice.append(

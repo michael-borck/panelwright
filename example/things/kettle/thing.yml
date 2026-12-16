@@ -1,0 +1,4 @@
+# Something that must look the same in every panel. It works as a character does: describe it here,
+# make its picture with `panelwright thing kettle`, then list it under `things` in the script.
+description: an old round tin kettle, a little battered but whole, a short curved spout, a flat lid with a round black knob, and an arched wire handle with a wooden grip
+seed: 1882

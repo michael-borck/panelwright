@@ -32,6 +32,8 @@ Each of these was done by a person or a chat assistant, and the app has to do it
 | A style line that suits a wreck turned a woman diver into a pin-up | Try the style on the cast before any panel, with tested styles to choose from. Reject and say why |
 | Describing a look too strongly ("sunburnt", "weathered") made her look hurt | Change a few words and compare with the last try, side by side |
 | The harpoon gun was different in every panel | Things need reference pictures, as characters do |
+| A thing described as "dented" was drawn with a hole, then went rusty in a panel although its picture was clean | When a picture is picked, show the description beside it to be corrected |
+| "A small round kitchen" put pictures in a round frame | Warn about words that models take as the shape of the picture |
 | The base picture's background turned up in the panels | Make the views before the panels, and say so |
 | Asking for a face while describing boots got a whole figure | Describe only what the view shows |
 | Her lamp, rag, slate and watch came out on the opposite sides to her sheet, and nobody noticed until the back view | Show the description as a checklist beside each candidate |
@@ -59,6 +61,7 @@ Each of these was done by a person or a chat assistant, and the app has to do it
           base.png               the first picture, which the views are made from
           ref_front.png  ref_3q.png  ref_profile.png  ref_back.png  ref_face.png
         candidates/              pictures not chosen; not kept in git
+      things/<name>/             as a character, with thing.yml. Its base picture is usually enough
       issues/<issue>/
         script.yml               pages, rows, panels, words
         candidates/              pictures not chosen; not kept in git
@@ -131,9 +134,9 @@ Words that do not fit are made smaller, down to `min_size`, and the tool says so
 
 ## Asking for a picture
 
-A prompt is the style's `words`, then the panel's `scene`, then the description of each character in it.
+A prompt is the style's `words`, then the panel's `scene`, then the description of each character and thing in it.
 
-References go in this order, three at most: one view of each character, then the panel's own `refs`. A ref is the name of another panel, or a picture's path from the project folder. Use it to keep a place the same between panels:
+References go in this order, three at most: one view of each character, then each of the panel's `things`, then its own `refs`. A ref is the name of another panel, or a picture's path from the project folder. Use it to keep a place the same between panels:
 
 ```yaml
 - {name: jelly-1, scene: the jellyfish in the way}
@@ -161,11 +164,15 @@ Choose the size before making pictures. Layouts are shares of the page, so chang
 | --- | --- |
 | `new` | Starts a comic project, with `--size` for the page size |
 | `character` | Makes a base picture, then each reference view from that picture. Any view can be picked or made again |
+| `thing` | The same for a thing, such as a kettle or a boat. Its views are side, back and top |
 | `panel` | Builds the prompt from style, character and scene, passes at most three references, makes several candidates, records the pick |
 | `check` | Suggests improvements to a script, such as scenes too short to draw. Plain rules, no model, changes nothing |
 | `page` | Lays out pages with borders, gutters, captions and balloons. Panels with no picture get a labelled placeholder |
 | `book` | Makes a reading PDF, and a booklet PDF to print double-sided, fold and staple |
 | `regenerate` | Makes a panel again from its saved settings |
+| `styles` | Lists the ready-made art styles and their words |
+
+`character`, `thing` and `panel` also take `--change` to alter one thing in a picture, and `--upload` to use a person's own.
 
 ## Style
 

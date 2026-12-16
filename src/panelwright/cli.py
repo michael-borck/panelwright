@@ -13,7 +13,7 @@ from . import book as books
 from . import pictures
 from .advice import script_advice
 from .arts import ARTS
-from .characters import BASE, VIEWS, load_look
+from .characters import BASE, THING_VIEWS, VIEWS, load_look
 from .checks import ComicError
 from .layout import Placed, lay_out
 from .project import Project, Style, create_project
@@ -150,6 +150,8 @@ FROM = typer.Option(
 REF = typer.Option(
     None, help="With --change: a picture to copy from. The words can call it picture 2."
 )
+LOOK = typer.Option(None, help="Which look, if there are several.")
+UPLOAD = typer.Option(None, help="Use a picture of your own, in place of making one.")
 PICK = typer.Option(None, "--pick", help="Keep this candidate. Makes nothing new.")
 DRY = typer.Option(False, "--dry-run", help="Show what would be asked for, and stop.")
 PANEL = typer.Argument(help="The panel's name, or its position such as p01-03.")
@@ -160,7 +162,7 @@ WHICH = typer.Option(None, "--issue", "-i", help="The issue. Not needed when the
 @explained
 def character(
     name: str = typer.Argument(help="The character's folder name."),
-    look: str | None = typer.Option(None, help="Which look, if there are several."),
+    look: str | None = LOOK,
     view: str | None = typer.Option(None, help=f"{BASE}, {', '.join(VIEWS)}."),
     count: int | None = COUNT,
     model: str | None = MODEL,
@@ -168,19 +170,90 @@ def character(
     change: str | None = CHANGE,
     start: int | None = FROM,
     ref: list[Path] | None = REF,
+    upload: Path | None = UPLOAD,
     pick: int | None = PICK,
     dry_run: bool = DRY,
     project: Path | None = PROJECT,
 ) -> None:
     """Make a character's base picture, then each reference view from it."""
-    _only_with_change(change, start, ref)
+    _cast(
+        "character",
+        name,
+        look,
+        view,
+        count,
+        model,
+        seed,
+        change,
+        start,
+        ref,
+        upload,
+        pick,
+        dry_run,
+        project,
+    )
+
+
+@app.command()
+@explained
+def thing(
+    name: str = typer.Argument(help="The thing's folder name."),
+    look: str | None = LOOK,
+    view: str | None = typer.Option(None, help=f"{BASE}, {', '.join(THING_VIEWS)}."),
+    count: int | None = COUNT,
+    model: str | None = MODEL,
+    seed: int | None = SEED,
+    change: str | None = CHANGE,
+    start: int | None = FROM,
+    ref: list[Path] | None = REF,
+    upload: Path | None = UPLOAD,
+    pick: int | None = PICK,
+    dry_run: bool = DRY,
+    project: Path | None = PROJECT,
+) -> None:
+    """Make a picture of a thing that must look the same each time, such as a tool or a boat."""
+    _cast(
+        "thing",
+        name,
+        look,
+        view,
+        count,
+        model,
+        seed,
+        change,
+        start,
+        ref,
+        upload,
+        pick,
+        dry_run,
+        project,
+    )
+
+
+def _cast(
+    kind: str,
+    name: str,
+    look: str | None,
+    view: str | None,
+    count: int | None,
+    model: str | None,
+    seed: int | None,
+    change: str | None,
+    start: int | None,
+    ref: list[Path] | None,
+    upload: Path | None,
+    pick: int | None,
+    dry_run: bool,
+    project: Path | None,
+) -> None:
+    _one_job(change, start, ref, upload, pick)
     comic = Project.find(project)
-    who = load_look(comic.root, name, look)
+    who = load_look(comic.root, name, look, kind)
     if view is None:
         if who.picture(BASE).is_file():
-            if pick is not None or change is not None:
+            if (pick, change, upload) != (None, None, None):
                 raise ComicError("there is a base picture already, so say which --view you mean")
-            for v in (BASE, *VIEWS):
+            for v in (BASE, *who.views):
                 state = "made" if who.picture(v).is_file() else "-"
                 if v != BASE and pictures.is_stale(who.picture(v), who.picture(BASE)):
                     state = "made from an older base picture"
@@ -188,14 +261,22 @@ def character(
             typer.echo("Say which to make with --view")
             return
         view = BASE
+    if view != BASE and view not in who.views:
+        raise ComicError(f"unknown view '{view}' (known: {BASE}, {', '.join(who.views)})")
+    folder, target = who.candidates / view, who.picture(view)
+    if upload is not None:
+        _pick(folder, pictures.add_own(folder, upload, pictures.OWN_REF), target)
+        return
+    if pick is not None:
+        _pick(folder, pick, target)
+        return
     style = comic.style()
-    folder = comic.root / "characters" / name / "candidates" / (who.look or "") / view
-    if change is not None and pick is None:
-        order = _change(change, folder, who.picture(view), start, ref)
+    if change is not None:
+        order = _change(change, folder, target, start, ref)
         order = replace(order, model=who.model, seed=who.seed)
     else:
         order = pictures.order_view(who, view, style)
-    _offer(order, style, comic, folder, who.picture(view), count, model, seed, pick, dry_run)
+    _offer(order, style, comic, folder, target, count, model, seed, dry_run)
 
 
 @app.command()
@@ -209,18 +290,21 @@ def panel(
     change: str | None = CHANGE,
     start: int | None = FROM,
     ref: list[Path] | None = REF,
+    upload: Path | None = UPLOAD,
     pick: int | None = PICK,
     dry_run: bool = DRY,
     project: Path | None = PROJECT,
 ) -> None:
     """Make candidate pictures for a panel, and keep the one you choose."""
-    _only_with_change(change, start, ref)
+    _one_job(change, start, ref, upload, pick)
     comic = Project.find(project)
     style, folder = comic.style(), comic.issue(issue)
     script = load_script(folder / "script.yml")
     found = _find_panel(script, name, style)
     key = found.panel.id
     candidates, target = folder / "candidates" / key, folder / "panels" / f"{key}.png"
+    if upload is not None:
+        pick = pictures.add_own(candidates, upload, pictures.OWN_PANEL)
     if pick is not None:
         _pick(candidates, pick, target)
         return
@@ -228,7 +312,7 @@ def panel(
         order = _change(change, candidates, target, start, ref)
     else:
         order = pictures.order_panel(found.panel, found.rect, script, style, comic, folder)
-    _offer(order, style, comic, candidates, target, count, model, seed, None, dry_run)
+    _offer(order, style, comic, candidates, target, count, model, seed, dry_run)
 
 
 @app.command()
@@ -262,7 +346,15 @@ def _find_panel(script: Script, name: str, style: Style) -> Placed:
     raise ComicError(f"there is no panel '{name}'. The script has: {ids}")
 
 
-def _only_with_change(change: str | None, start: int | None, refs: list[Path] | None) -> None:
+def _one_job(
+    change: str | None,
+    start: int | None,
+    refs: list[Path] | None,
+    upload: Path | None,
+    pick: int | None,
+) -> None:
+    if sum(job is not None for job in (change, upload, pick)) > 1:
+        raise ComicError("use one of --change, --upload and --pick at a time")
     if change is None and (start is not None or refs):
         raise ComicError("--from and --ref go with --change")
 
@@ -290,13 +382,9 @@ def _offer(
     count: int | None,
     model: str | None,
     seed: int | None,
-    pick: int | None,
     dry_run: bool,
 ) -> None:
     """Make candidates and let the person choose. Nothing is ever chosen for them."""
-    if pick is not None:
-        _pick(folder, pick, target)
-        return
     order = replace(order, model=model or order.model, seed=order.seed if seed is None else seed)
     for note in order.notes:
         typer.secho(f"Note: {note}", fg="yellow", err=True)
