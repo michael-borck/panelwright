@@ -127,6 +127,7 @@ Choose the size before making pictures. Layouts are shares of the page, so chang
 | `new` | Starts a comic project, with `--size` for the page size |
 | `character` | Makes a base picture, then each reference view from that picture. Any view can be picked or made again |
 | `panel` | Builds the prompt from style, character and scene, passes at most three references, makes several candidates, records the pick |
+| `check` | Suggests improvements to a script, such as scenes too short to draw. Plain rules, no model, changes nothing |
 | `page` | Lays out pages with borders, gutters, captions and balloons. Panels with no picture get a labelled placeholder |
 | `book` | Makes a reading PDF, and a booklet PDF to print double-sided, fold and staple |
 | `regenerate` | Makes a panel again from its saved settings |

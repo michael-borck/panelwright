@@ -4,7 +4,8 @@ title: The Kettle
 pages:
   - layout: splash
     panels:
-      - scene: a lighthouse on a bare rock at dusk, its lamp just lit, one window yellow below it
+      - name: lighthouse
+        scene: a lighthouse on a bare rock at dusk, its lamp just lit, one window yellow below it
         captions:
           - "Forty miles out, the keeper had two duties."
           - {text: "The other was the kettle.", at: bottom-right}
@@ -13,7 +14,8 @@ pages:
       - height: 2
         panels:
           - characters: [{name: keeper, look: indoors, view: 3q}]
-            scene: a small round kitchen. The keeper sets a dented kettle on an iron stove
+            name: stove
+            scene: a small round kitchen in a lighthouse at night, white stone walls, warm lamp light. The keeper sets a dented tin kettle on a black iron stove
             balloons:
               - {who: keeper, text: "Ten minutes. Then the lamp, then the log.", tail: [0.55, 0.5]}
       # A panel can hold rows of its own. Its words go across the whole group.
@@ -21,36 +23,48 @@ pages:
         panels:
           - rows:
               - panels:
-                  - scene: the kettle, quiet
-                  - scene: the same view. A thread of steam
-                  - scene: the same view. The lid is lifting
+                  - name: kettle-1
+                    scene: close view of a dented tin kettle on a black iron stove, warm lamp light, white stone wall behind, everything still
+                  - name: kettle-2
+                    scene: the same close view of the dented tin kettle on the black iron stove, a thin thread of steam rising from its spout
+                    refs: [kettle-1]
+                  - name: kettle-3
+                    scene: the same close view of the dented tin kettle on the black iron stove, its lid lifting on a burst of steam
+                    refs: [kettle-1]
             captions:
               - {text: "It kept better time than the clock did.", at: bottom}
 
   - layout: tall-left
     panels:
       - characters: [{name: keeper, look: oilskins, view: back}]
-        scene: the spiral stair from below, the keeper climbing, very small
+        name: stair
+        scene: a tall spiral stone stair inside a lighthouse seen from the bottom, dim lamp light, the keeper climbing, very small, near the top
         captions: ["A hundred and nine steps."]
       - characters: [{name: keeper, look: oilskins, view: front}]
-        scene: at the lamp, the keeper stops with one hand on the glass
+        name: lamp
+        scene: the glass lamp room at the top of a lighthouse at night, golden light. The keeper stops with one hand on the great lens
         balloons:
           - {who: keeper, kind: thought, text: "The kettle.", tail: [0.4, 0.75]}
-      - scene: the kitchen window from outside, white with steam
-      - scene: the keeper's boots, going down three steps at a time
+      - name: window
+        scene: a small square window in the white wall of a lighthouse at night, seen from outside, glowing yellow and clouded with steam
+      - name: boots
+        scene: close view of the keeper's black rubber boots running down a spiral stone stair, lamp light, coat tails flying
 
   - rows:
       - panels:
           - characters: [{name: keeper, look: oilskins, view: front}]
-            scene: the keeper in the kitchen doorway, out of breath
+            name: doorway
+            scene: a small round kitchen in a lighthouse at night, white stone walls, warm lamp light. The keeper stands in the open doorway, one hand on the frame, out of breath
             balloons:
               - {who: keeper, kind: whisper, text: "Still whistling.", tail: [0.5, 0.6]}
       - height: 2
         panels:
           - width: 3
-            scene: two cups on the table. Nobody else is on the rock
+            name: two-cups
+            scene: close view of two plain tin cups of tea side by side on a scrubbed wooden table, a small round kitchen in a lighthouse at night, white stone walls, warm lamp light
             captions: [{text: "There were always two cups.", at: bottom-left}]
           - width: 2
-            scene: the log book, open, with a pencil across it
+            name: log-book
+            scene: seen from above, a thick old log book open at two blank pages on a wooden table, a pencil lying across it, warm lamp light
             captions:
               - {text: "Lamp lit. Wind south. Tea at nine.", style: hand, at: bottom}

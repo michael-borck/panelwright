@@ -11,6 +11,7 @@ import typer
 
 from . import book as books
 from . import pictures
+from .advice import script_advice
 from .characters import BASE, VIEWS, load_look
 from .checks import ComicError
 from .layout import Placed, lay_out
@@ -19,7 +20,11 @@ from .render import ComposedPage, compose
 from .script import Script, load_script
 
 app = typer.Typer(
-    no_args_is_help=True, add_completion=False, help="Make short comics one panel at a time."
+    no_args_is_help=True,
+    add_completion=False,
+    help="Make short comics one panel at a time.",
+    epilog="How to write a script: "
+    "https://github.com/michael-borck/panelwright/blob/main/docs/writing-a-script.md",
 )
 
 ISSUE = typer.Argument(None, help="The issue's folder name. Not needed when there is only one.")
@@ -59,6 +64,21 @@ def new(
     """Start a comic project."""
     script = create_project(folder, size, issue)
     typer.echo(f"Started {folder}. Write the script in {script}, then run `panelwright page`.")
+
+
+@app.command()
+@explained
+def check(issue: str | None = ISSUE, project: Path | None = PROJECT) -> None:
+    """Check a script and suggest improvements. Changes nothing, and needs no image model."""
+    comic = Project.find(project)
+    style, folder = comic.style(), comic.issue(issue)
+    script = load_script(folder / "script.yml")
+    found = script_advice(script, comic)
+    for p in script.pages:
+        found += compose(p, style, comic.root, folder).warnings
+    for line in found:
+        typer.echo(f"- {line}")
+    typer.echo(f"{len(found)} suggestion{'s' * (len(found) != 1)}" if found else "No suggestions")
 
 
 @app.command()

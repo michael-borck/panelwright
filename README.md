@@ -22,7 +22,7 @@ To start a comic of your own:
 uv run panelwright new ~/my-comic --size a5 --issue 01
 ```
 
-Then write `issues/01/script.yml`. [`SPEC.md`](SPEC.md) describes what goes in it.
+Then write `issues/01/script.yml`. The script has to be YAML, but your first draft does not: [Writing a script](docs/writing-a-script.md) explains how to get from one to the other, and how to write scenes an image model can draw. [`SPEC.md`](SPEC.md) lists every key. `panelwright check` suggests improvements.
 
 ## Make the pictures
 
