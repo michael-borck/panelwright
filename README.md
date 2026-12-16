@@ -36,13 +36,29 @@ This opens the whole workflow on a web page, which only your own computer can re
 
 | Tab | What you do there |
 | --- | --- |
-| Story | Edit the script and see suggestions |
+| Story | Type, paste or open a story, split it into panels, then edit the panels and each page's layout. The script can also be edited as a file |
 | Look | Choose an art style or write your own words, and choose the models |
 | Cast | Describe characters and things, then make, upload, choose and change their pictures |
 | Pictures | The same for each panel |
 | Book | Make the PDFs |
+| AI help | Choose how much help you want with the story, if any, and from which model |
 
 Pictures are made in a queue, so you can carry on while they arrive. The app and the commands below work on the same files, and you can mix them.
+
+### From a story to panels
+
+The Story tab splits a story in one of two ways. You see the result before it becomes your script, and the script it replaces is kept.
+
+- **One panel for each paragraph** uses plain rules on your own computer. `Page 2` on a line starts a page, `(round brackets)` say what a picture shows, and `Keeper: Still whistling.` is a balloon. It leaves the scenes for you to write.
+- **Split it with AI** also plans the pages, writes the scenes and describes new characters. It is told to copy your words, and Panelwright checks: any caption or balloon with words that are not in your story is marked, and sentences left out are listed.
+
+### AI help
+
+Off by default, and nothing is sent while it is off. There are three levels: `tutor` answers questions about your comic, `suggest` also proposes a scene for a panel, and `write` also splits a story.
+
+Bring your own model: Anthropic, or any service with the OpenAI chat format, such as a model in Ollama on your own computer. For Anthropic, run `ant auth login` or add an API key. The app says where your words will go beside each button that sends them. A key is forgotten when Panelwright stops unless you ask it to remember. Then it is kept in `~/.panelwright.yaml`, which only you can read, and never in a comic. If Claude declines a request, Anthropic may answer it with another Claude model.
+
+A small model can split a short story, but its scenes need more editing.
 
 ## Make the pictures
 

@@ -20,7 +20,7 @@ The lettering fonts are Comic Neue, by the Comic Neue Project Authors, and Patri
 
 ## How the work is checked
 
-Automated tests cover the script checks, the layout, the lettering, the PDFs the record kept for each picture, and the app's server. They use a stand-in for the image model. No booklet has been printed on paper yet. Mistakes may remain. If you find one, please [open an issue](https://github.com/michael-borck/panelwright/issues) or send a pull request.
+Automated tests cover the script checks, the layout, the lettering, the PDFs the record kept for each picture, and the app's server. They use stand-ins for the image model and the language model. The story split has been tried once with a real language model, on a small one running locally. No booklet has been printed on paper yet. Mistakes may remain. If you find one, please [open an issue](https://github.com/michael-borck/panelwright/issues) or send a pull request.
 
 ## Comics made with Panelwright
 

@@ -53,6 +53,7 @@ class Row:
 class Page:
     number: int
     rows: list[Row]
+    layout: str = ""  # the named layout it was written with, if any
 
     def panels(self) -> Iterator[Panel]:
         """The panels that hold a picture, in reading order."""

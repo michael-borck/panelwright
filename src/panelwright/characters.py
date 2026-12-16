@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import random
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from .checks import ComicError, Problems, read_yaml
+from .edit import set_values
 
 BASE = "base"  # the first picture of a character. The views are made from it
 VIEWS = {
@@ -101,3 +104,21 @@ def load_look(root: Path, name: str, look: str | None, kind: str = "character") 
         candidates=folder / "candidates" / (look or ""),
         kind=kind,
     )
+
+
+def add_cast(root: Path, kind: str, name: str, description: str) -> None:
+    """Start a character or a thing from a description of what can be seen."""
+    if kind not in FOLDERS:
+        raise ComicError(f"unknown kind '{kind}'")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name):
+        raise ComicError("a name may have only letters, digits, - and _")
+    if not description.strip():
+        raise ComicError("describe it in a few words first")
+    folder = root / FOLDERS[kind] / name
+    if folder.exists():
+        raise ComicError(f"there is already a {kind} called '{name}'")
+    folder.mkdir(parents=True)
+    path = folder / f"{kind}.yml"
+    path.write_text("# Written by the app. Edit it here or there.\n", encoding="utf-8")
+    values = {"description": description.strip(), "seed": random.randrange(1, 100_000)}
+    set_values(path, values, read_yaml)

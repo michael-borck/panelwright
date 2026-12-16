@@ -67,7 +67,7 @@ def _page(data, number: int, problems: Problems) -> Page:
         problems.add(where, "`panels` on a page needs a `layout`. Without one, use `rows`")
     else:
         rows = _rows(data.get("rows"), where, problems)
-    page = Page(number, rows)
+    page = Page(number, rows, str(data.get("layout") or ""))
     for n, panel in enumerate(page.panels(), start=1):
         panel.position = f"p{number:02d}-{n:02d}"
         panel.id = panel.id or panel.position

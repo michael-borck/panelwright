@@ -47,3 +47,27 @@ PRESETS = {
 
 def apply_preset(name: str, panels: list[Panel]) -> list[Row]:
     return PRESETS[name][2](panels)
+
+
+def fits(name: object, count: int) -> bool:
+    if not isinstance(name, str) or name not in PRESETS:
+        return False
+    least, most, _ = PRESETS[name]
+    return least <= count and (not most or count <= most)
+
+
+def arrange(panels: list, layout: str = "") -> dict:
+    """A page for these panels, as it is written in a script: a named layout where one suits."""
+    count = len(panels)
+    usual = {1: "splash", 2: "strips", 3: "wide-top", 4: "grid-2x2", 6: "grid-2x3"}
+    name = layout if fits(layout, count) else usual.get(count)
+    if name:
+        return {"layout": name, "panels": panels}
+    # Rows of two, with one wide panel in the middle when there is one over.
+    rows, rest = [], list(panels)
+    middle = count // 4 if count % 2 else -1
+    while rest:
+        take = 1 if len(rows) == middle else 2
+        rows.append({"panels": rest[:take]})
+        rest = rest[take:]
+    return {"rows": rows}

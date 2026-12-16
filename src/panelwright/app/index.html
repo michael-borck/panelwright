@@ -69,6 +69,16 @@ label.field { display: grid; gap: 4px; font-size: 14px; }
 .arts img { width: 100%; display: block; aspect-ratio: 6/5; object-fit: cover; }
 .arts span { padding: 8px 10px 0; font-weight: 600; text-transform: capitalize; }
 .arts small { padding: 0 10px 10px; color: var(--muted); }
+.panel { display: grid; gap: 4px; text-align: left; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.panel.open { gap: 14px; padding: 14px; background: var(--surface); border-color: var(--accent); }
+.said { white-space: pre-wrap; font-size: 14px; }
+.changed { color: var(--danger); }
+.note { font-size: 12px; border: 1px solid currentColor; border-radius: 99px; padding: 0 8px; margin-left: 8px; color: var(--danger); white-space: nowrap; }
+.offer { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; display: grid; gap: 8px; }
+.words { display: flex; gap: 8px; align-items: start; flex-wrap: wrap; } .words textarea { flex: 1 1 200px; } .words input { width: 100px; }
+.levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.levels button { display: grid; gap: 4px; align-content: start; text-align: left; } .levels span { color: var(--muted); font-size: 13px; }
+.levels button[aria-checked=true] { outline: 3px solid var(--accent); }
 aside { position: sticky; top: 16px; align-self: start; display: grid; gap: 12px; }
 .sheet { position: relative; background: var(--surface-2); border: 1px solid var(--border); box-shadow: 0 2px 14px #0002; }
 .sheet img { width: 100%; display: block; }
@@ -90,12 +100,13 @@ aside { position: sticky; top: 16px; align-self: start; display: grid; gap: 12px
 'use strict';
 // No framework and no build step: the whole screen is drawn again from `state` and `ui` when
 // something changes. Words being typed live in `drafts`, so drawing again never loses them.
-const TABS = ['Story', 'Look', 'Cast', 'Pictures', 'Book'];
+const TABS = ['Story', 'Look', 'Cast', 'Pictures', 'Book', 'AI help'];
 const VIEW_NAMES = { base: 'First picture', front: 'Front', '3q': 'Three-quarter', profile: 'Side', side: 'Side', back: 'Back', face: 'Face', top: 'From above' };
 let state = null, jobs = [], models = { models: [], usual: null, error: '' }, book = null;
-const drafts = {}, picked = {}, busy = new Set();
+const drafts = {}, picked = {}, offers = {}, busy = new Set();
+let answer = null, found = [];  // from the AI helper: its last answer, and the models it offers
 let savers = {};  // how to save each box now on the screen
-const ui = { tab: 'Cast', issue: null, page: 1, panel: null, who: null, look: null, view: 'base', adding: null };
+const ui = { tab: 'Story', part: 'story', open: null, left: false, issue: null, page: 1, panel: null, who: null, look: null, view: 'base', adding: null };
 try { Object.assign(ui, JSON.parse(sessionStorage.ui || '{}'), { adding: null }); } catch { /* start afresh */ }
 
 /** Make an element. Text is always set as text, so nothing typed can become markup. */
@@ -142,7 +153,7 @@ async function act(name, work) {
 
 async function refresh() {
   try {
-    state = await call('GET', '/api/state' + (ui.issue ? `?issue=${encodeURIComponent(ui.issue)}` : ''));
+    state = await fetchState();
     if (state.issue) ui.issue = state.issue.name;
     jobs = await call('GET', '/api/jobs');
   } catch (e) { toast(e.message === 'Failed to fetch' ? 'Panelwright has stopped. Start it again with `panelwright serve`.' : e.message); }
@@ -191,12 +202,17 @@ function field(key, saved, { label, rows = 3, cls = '', save, name = 'Save', hin
 
 /** Pictures are made from what is saved, so save what has been typed first. */
 async function saveAll() {
-  for (const [key, save] of Object.entries(savers)) if (key in drafts) { await save(drafts[key]); delete drafts[key]; }
+  for (const [key, save] of Object.entries(savers)) if (key in drafts) {
+    await save(drafts[key]); delete drafts[key];
+    state = await fetchState();  // the next save has to start from this one
+  }
 }
+const fetchState = () => call('GET', '/api/state' + (ui.issue ? `?issue=${encodeURIComponent(ui.issue)}` : ''));
 
 function draw() {
   if (!state) return;
   savers = {};
+  for (const p of panelsOf(state.issue)) { const key = panelKey(p); if (key in drafts) savers[key] = () => savePanel(p.id); }
   try { sessionStorage.ui = JSON.stringify(ui); } catch { /* private window */ }
   const on = document.activeElement, key = on?.dataset?.key;
   const at = key && [on.selectionStart, on.selectionEnd, on.scrollTop];
@@ -204,7 +220,7 @@ function draw() {
   document.getElementById('top').replaceChildren(...top_());
   document.getElementById('tabs').replaceChildren(...TABS.map(t =>
     h('button', { role: 'tab', 'aria-selected': String(ui.tab === t), 'data-key': `tab-${t}`, onclick: () => { ui.tab = t; draw(); } }, t)));
-  document.getElementById('tab').replaceChildren(...[{ Story, Look, Cast, Pictures, Book }[ui.tab]()].flat());
+  document.getElementById('tab').replaceChildren(...[{ Story, Look, Cast, Pictures, Book, 'AI help': Helper }[ui.tab]()].flat());
   document.getElementById('side').replaceChildren(...side());
   for (const [name, y] of scrolls) { const e = document.querySelector(`[data-scroll="${CSS.escape(name)}"]`); if (e) e.scrollTop = y; }
   if (key) {
@@ -277,17 +293,238 @@ function jobList() {
 
 // Story
 
+const panelsOf = issue => (issue?.pages || []).flatMap(p => p.panels);
+const panelKey = p => `panel-${state.issue.name}-${p.id}`;
+const helps = need => state.helper.levels.indexOf(state.helper.level) >= state.helper.levels.indexOf(need);
+const many = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+const sends = what => h('p', { class: 'muted' }, `${what} will be sent to ${state.helper.goes_to || 'the service you choose'}.`);
+
 function Story() {
   const issue = state.issue;
   if (!issue) return h('div', { class: 'card' }, h('p', {}, 'This project has no script yet.'));
+  const parts = { story: 'Your story', pages: 'Pages and panels', file: 'As a file' };
+  const part = parts[ui.part] ? ui.part : 'story';
   return [
-    h('div', { class: 'card' }, h('h2', {}, 'Story'),
-      h('p', { class: 'muted' }, 'The script: pages, rows and panels, with a scene for the picture and the words that go on it. It is only saved if it can be read.'),
-      issue.error && h('p', { class: 'bad' }, issue.error),
-      field(`script-${issue.name}`, issue.text, { label: 'Script', rows: 30, cls: 'script', name: 'Save script',
-        save: text => call('POST', '/api/script', { issue: issue.name, text, version: issue.version }) })),
+    h('div', { class: 'chips', style: { marginBottom: '16px' } }, Object.entries(parts).map(([k, name]) =>
+      h('button', { 'aria-pressed': String(k === part), 'data-key': `part-${k}`, onclick: () => { ui.part = k; draw(); } }, name))),
+    ...{ story: StoryText, pages: StoryPages, file: StoryFile }[part](issue)].flat().filter(Boolean);
+}
+
+function StoryText(issue) {
+  const key = `story-${issue.name}`, file = h('input', { type: 'file', accept: '.txt,.md,text/plain,text/markdown', style: { display: 'none' }, onchange: async e => {
+    const own = e.target.files[0];
+    if (!own) return;
+    if (own.size > 800000) return toast('That file is too long for one comic.');
+    const was = key in drafts ? drafts[key] : issue.story;
+    drafts[key] = (await own.text()).replace(/\r\n/g, '\n'); draw();
+    if (was.trim()) toast(`Opened ${own.name}.`, { name: 'Put back what was here', run: () => { drafts[key] = was; draw(); } });
+  } });
+  const now = key in drafts ? drafts[key] : issue.story, none = !now.trim();
+  const split = how => act('split', async () => { await saveAll(); await call('POST', '/api/split', { issue: issue.name, how, pages: how === 'ai' ? Number(drafts.pages) || null : null }); });
+  const title = (drafts.newTitle || '').trim();
+  return [
+    h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Your story'), h('button', { class: 'small', onclick: () => file.click() }, 'Open a file'), file),
+      field(key, issue.story, { label: 'Type it, paste it or open a file', rows: 16, name: 'Save story', save: text => call('POST', '/api/story', { issue: issue.name, text, version: state.issue.story_version }),
+        hint: 'Prose is fine. If you already know how it divides, you can say so: a line such as “Page 2” starts a page, (round brackets) say what a picture shows, and “Keeper: Still whistling.” is a speech balloon.' })),
+    h('div', { class: 'card' }, h('h2', {}, 'Split it into panels'),
+      h('p', { class: 'muted' }, 'You will see the result first. Your script does not change until you say so.'),
+      h('div', { class: 'row' },
+        h('button', { disabled: none || busy.has('split'), class: helps('write') ? '' : 'primary', onclick: () => split('rules') }, 'One panel for each paragraph'),
+        helps('write') && h('button', { class: 'primary', disabled: none || busy.has('split'), onclick: () => split('ai') }, busy.has('split') ? 'Working…' : 'Split it with AI'),
+        helps('write') && h('label', { class: 'row muted' }, 'Pages', h('input', { type: 'number', min: 1, max: 64, style: { width: '76px' }, placeholder: 'any', 'data-key': 'pages', value: drafts.pages || '', oninput: e => { drafts.pages = e.target.value; } }))),
+      helps('write') ? sends('With AI, your story and the descriptions of your cast')
+        : h('p', { class: 'muted' }, 'This uses plain rules and stays on your computer. It leaves the scenes for you to write. AI help can plan the pages and write the scenes as well. ',
+          h('button', { class: 'link', onclick: () => { ui.tab = 'AI help'; draw(); } }, 'Set up AI help'))),
+    issue.plan && planCard(issue),
+    helps('tutor') && h('div', { class: 'card' }, h('h2', {}, 'Ask about your comic'),
+      h('label', { class: 'field' }, 'Question', h('textarea', { rows: 2, 'data-key': 'question', placeholder: 'Is page 3 trying to do too much?', value: drafts.question || '', oninput: e => { const was = !!(drafts.question || '').trim(); drafts.question = e.target.value; if (was !== !!e.target.value.trim()) draw(); } })),
+      h('div', {}, h('button', { disabled: !(drafts.question || '').trim() || busy.has('ask'), onclick: () => act('ask', async () => { await saveAll(); const question = drafts.question; answer = { question, issue: issue.name, ...await call('POST', '/api/ask', { issue: issue.name, question }) }; delete drafts.question; }) }, busy.has('ask') ? 'Thinking…' : 'Ask')),
+      sends('Your question, story and script'),
+      answer?.issue === issue.name && h('div', { class: 'offer' }, h('strong', {}, answer.question), h('p', { class: 'said' }, answer.answer))),
+    h('div', { class: 'card' }, h('h3', {}, 'Start another comic'),
+      h('div', { class: 'row' }, h('input', { class: 'grow', 'aria-label': 'Title of the new comic', placeholder: 'Title', 'data-key': 'newTitle', value: drafts.newTitle || '', oninput: e => { drafts.newTitle = e.target.value; draw(); } }),
+        h('button', { disabled: !title || busy.has('issue'), onclick: () => act('issue', async () => { await saveAll(); const made = await call('POST', '/api/issue', { title }); delete drafts.newTitle; book = null; Object.assign(ui, { issue: made.issue, page: 1, panel: null, open: null, part: 'story' }); }) }, 'Start')),
+      h('p', { class: 'muted' }, 'It shares this project\'s look and cast.'))];
+}
+
+function wordsLine(w, who) {
+  return h('p', { class: w.yours === false ? 'said changed' : 'said' }, who && h('strong', {}, `${who}${w.kind && w.kind !== 'speech' ? ` (${w.kind})` : ''}: `), w.text,
+    w.yours === false && h('span', { class: 'note' }, 'not in your story'));
+}
+
+function planCard(issue) {
+  const plan = issue.plan, count = plan.pages.reduce((n, p) => n + p.panels.length, 0);
+  return h('div', { class: 'card' },
+    h('h2', {}, `The split: ${many(plan.pages.length, 'page')}, ${many(count, 'panel')}`),
+    h('p', plan.changed ? { class: 'bad' } : {}, plan.changed ? `${plan.changed === 1 ? 'One caption or balloon' : `${plan.changed} captions or balloons`} ${plan.changed === 1 ? 'has' : 'have'} words that are not in your story. They are marked below.` : 'Every caption and balloon is in your own words.'),
+    plan.notes.length > 0 && h('div', {}, h('h3', {}, 'What it had to decide'), h('ul', { class: 'advice' }, plan.notes.map(n => h('li', {}, n)))),
+    plan.cast.length > 0 && h('div', {}, h('h3', {}, 'New in the cast'), h('ul', { class: 'advice' }, plan.cast.map(c => h('li', {}, h('strong', {}, c.name), `: ${c.description}`)))),
+    plan.pages.map((p, i) => h('div', { class: 'stack' }, h('h3', {}, `Page ${i + 1}`), p.panels.map(q => h('div', { class: 'panel' },
+      h('strong', {}, q.name), h('p', { class: 'muted' }, q.scene || 'No scene yet'),
+      q.captions.map(w => wordsLine(w)), q.balloons.map(w => wordsLine(w, w.who)))))),
+    plan.left.length > 0 && h('div', { class: 'stack' }, h('div', {}, h('button', { class: 'link', 'aria-expanded': String(ui.left), onclick: () => { ui.left = !ui.left; draw(); } }, `${many(plan.left.length, 'sentence')} of yours ${plan.left.length === 1 ? 'is' : 'are'} not printed as words`)),
+      ui.left && h('p', { class: 'muted' }, 'Some may be shown in a picture instead. Check that none is missing by mistake.'),
+      ui.left && h('ul', { class: 'advice' }, plan.left.map(w => h('li', {}, w)))),
+    h('div', { class: 'row' },
+      h('button', { class: 'primary', disabled: busy.has('use'), onclick: async () => {
+        let made;
+        if (await act('use', async () => { await saveAll(); made = await call('POST', '/api/split/use', { issue: issue.name, version: state.issue.version }); })) {
+          Object.assign(ui, { part: 'pages', open: null, page: 1, panel: null }); draw();
+          toast(made.added.length ? `Done. Added to the cast: ${made.added.join(', ')}.` : 'Done. This is your script now.', undo(made));
+        }
+      } }, 'Use this as the script'),
+      h('button', { onclick: () => act('drop', () => call('DELETE', `/api/split/${encodeURIComponent(issue.name)}`)) }, 'Throw it away')),
+    h('p', { class: 'muted' }, 'It replaces the script you have now. A copy of that is kept in the comic\'s “earlier” folder.'));
+}
+
+/** Only from the version it made, so that an old message cannot undo what was done since. */
+const undo = (made, issue = state.issue.name) => ({ name: 'Undo', run: () => act('undo', () => call('POST', '/api/script', { issue, text: made.undo, version: made.version })) });
+
+/** What is in a panel, as it is edited: `base` is what it was when the person began. */
+const holds = p => ({ name: p.id === p.position ? '' : p.id, scene: p.scene,
+  characters: p.cast.filter(c => c.kind === 'character').map(({ name, look, view }) => ({ name, look, view })),
+  things: p.cast.filter(c => c.kind === 'thing').map(({ name, look, view }) => ({ name, look, view })),
+  captions: p.captions, balloons: p.balloons });
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+async function savePanel(id) {
+  const panel = panelsOf(state.issue).find(p => p.id === id), draft = drafts[panelKey(panel)], fresh = holds(panel);
+  // Only what was changed here is sent, so a scene saved on the Pictures tab is not undone.
+  for (const k of Object.keys(fresh)) if (!same(draft.now[k], draft.base[k])) fresh[k] = draft.now[k];
+  const made = await call('POST', '/api/panel', { issue: state.issue.name, version: state.issue.version, position: panel.position, ...fresh });
+  if (ui.open === id) ui.open = made.name;
+  if (ui.panel === id) ui.panel = made.name;
+}
+
+function StoryPages(issue) {
+  if (issue.error) return [h('div', { class: 'card' }, h('p', { class: 'bad' }, issue.error), h('p', { class: 'muted' }, 'Put it right under “As a file”.'))];
+  const move = (what, more = {}) => act('move', async () => {
+    await saveAll();
+    const made = await call('POST', '/api/rearrange', { issue: issue.name, version: state.issue.version, what, ...more });
+    if (made.name) ui.open = made.name;
+    if (what.endsWith('-remove')) toast(what === 'page-remove' ? 'Page removed.' : 'Panel removed. Its pictures are still in the folder.', undo(made));
+  });
+  const last = issue.pages.length;
+  return [
+    ...issue.pages.map(p => h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, h('button', { class: 'link', title: 'Show this page', onclick: () => { ui.page = p.number; draw(); } }, `Page ${p.number}`)),
+        h('label', { class: 'row muted' }, 'Layout', h('select', { 'data-key': `layout-${p.number}`, onchange: e => move('layout', { page: p.number, layout: e.target.value }) },
+          !p.layout && h('option', { value: '', selected: true, disabled: true }, 'its own'),
+          p.layouts.map(n => h('option', { value: n, selected: n === p.layout }, n)))),
+        h('button', { class: 'small', disabled: p.number === 1, 'aria-label': `Move page ${p.number} earlier`, onclick: () => move('page-up', { page: p.number }) }, '↑'),
+        h('button', { class: 'small', disabled: p.number === last, 'aria-label': `Move page ${p.number} later`, onclick: () => move('page-down', { page: p.number }) }, '↓'),
+        h('button', { class: 'small', disabled: last === 1, onclick: () => move('page-remove', { page: p.number }) }, 'Remove page')),
+      p.across.length > 0 && h('p', { class: 'muted' }, `Across a group of panels: ${p.across.map(w => `“${w}”`).join(' ')}`),
+      p.panels.map(q => ui.open === q.id ? panelEditor(q, move) : panelRow(q, p)))),
+    h('div', { class: 'row', style: { marginBottom: '16px' } }, h('button', { onclick: () => move('page-add', { page: last }) }, '+ Add a page')),
     h('div', { class: 'card' }, h('h2', {}, 'Suggestions'),
       issue.advice?.length ? h('ul', { class: 'advice' }, issue.advice.map(a => h('li', {}, a))) : h('p', { class: 'muted' }, 'Nothing to suggest.'))];
+}
+
+function panelRow(q, page) {
+  return h('button', { class: 'panel', 'data-key': `open-${q.id}`, onclick: () => { ui.open = q.id; ui.page = page.number; draw(); } },
+    h('span', { class: 'row' }, h('strong', {}, q.id), panelKey(q) in drafts && h('span', { class: 'note' }, 'not saved'), q.cast.length > 0 && h('span', { class: 'muted' }, q.cast.map(c => c.name).join(', '))),
+    h('span', { class: 'muted' }, q.given ? `Uses ${q.given}` : q.scene || 'No scene yet'),
+    q.captions.map(w => h('span', {}, w.text)), q.balloons.map(w => h('span', {}, w.who && h('strong', {}, `${w.who}: `), w.text)));
+}
+
+function panelEditor(q, move) {
+  const key = panelKey(q), base = holds(q), now = drafts[key]?.now || base, changed = key in drafts, at = `${key}:`;
+  /** Change the draft. Typing does not draw the screen again, or it would be slow and lose its place. */
+  const set = (change, redraw = true) => {
+    const was = key in drafts, draft = drafts[key] || { base, now: structuredClone(base) };
+    change(draft.now);
+    if (same(draft.now, draft.base)) delete drafts[key]; else drafts[key] = draft;
+    if (redraw || was !== (key in drafts)) draw();
+  };
+  const typed = change => e => { const value = e.target.value; set(d => change(d, value), false); };
+  const who = (kind, list) => {
+    const all = state.cast.filter(c => c.kind === kind), strangers = now[list].filter(m => !all.some(c => c.name === m.name));
+    return h('div', { class: 'stack', style: { gap: '6px' } }, h('span', { class: 'muted' }, kind === 'character' ? 'Who is in it' : 'Things that must look the same'),
+      h('div', { class: 'chips' }, all.map(c => {
+        const on = now[list].some(m => m.name === c.name);
+        return h('button', { 'aria-pressed': String(on), 'data-key': `${at}${kind}-${c.name}`, onclick: () => set(d => { d[list] = on ? d[list].filter(m => m.name !== c.name) : [...d[list], { name: c.name, look: c.looks.length > 1 ? c.looks[0].look : null, view: null }]; }) }, c.name);
+      }), !all.length && h('span', { class: 'muted' }, 'None in the cast yet')),
+      now[list].map((m, i) => {
+        const c = all.find(x => x.name === m.name), look = c?.looks.find(l => l.look === m.look) || c?.looks[0];
+        if (!c) return null;
+        return h('div', { class: 'row muted' }, m.name,
+          c.looks.length > 1 && h('select', { 'aria-label': `Look of ${m.name}`, 'data-key': `${at}look-${m.name}`, onchange: e => set(d => { d[list][i].look = e.target.value; }) }, c.looks.map(l => h('option', { value: l.look, selected: l.look === m.look }, l.look))),
+          h('select', { 'aria-label': `View of ${m.name}`, 'data-key': `${at}view-${m.name}`, onchange: e => set(d => { d[list][i].view = e.target.value || null; }) },
+            h('option', { value: '', selected: !m.view }, 'any view'), (look?.views || []).filter(v => v.view !== 'base').map(v => h('option', { value: v.view, selected: v.view === m.view }, VIEW_NAMES[v.view] + (v.chosen ? '' : ' (not made)')))));
+      }),
+      strangers.map(m => h('p', { class: 'muted' }, `${m.name} is not in the cast yet. `, h('button', { class: 'link', onclick: () => { drafts.newName = m.name; Object.assign(ui, { tab: 'Cast', adding: kind }); draw(); } }, 'Describe them'), ' or ',
+        h('button', { class: 'link', onclick: () => set(d => { d[list] = d[list].filter(x => x.name !== m.name); }) }, 'take them out'))));
+  };
+  const words = (list, name) => h('div', { class: 'stack', style: { gap: '6px' } }, now[list].length > 0 && h('span', { class: 'muted' }, `${name}s`), now[list].map((w, i) => h('div', { class: 'words' },
+    list === 'balloons' && h('input', { 'aria-label': 'Who says it', placeholder: 'Who', 'data-key': `${at}${list}-who-${i}`, value: w.who, oninput: typed((d, v) => { d[list][i].who = v; }) }),
+    list === 'balloons' && h('select', { 'aria-label': 'Kind of balloon', 'data-key': `${at}${list}-kind-${i}`, onchange: e => set(d => { d[list][i].kind = e.target.value; }) }, ['speech', 'thought', 'whisper'].map(k => h('option', { value: k, selected: k === w.kind }, k))),
+    h('textarea', { rows: 2, 'aria-label': `${name} ${i + 1}`, 'data-key': `${at}${list}-${i}`, value: w.text, oninput: typed((d, v) => { d[list][i].text = v; }) }),
+    h('button', { class: 'small', 'aria-label': `Remove ${name.toLowerCase()} ${i + 1}`, onclick: () => set(d => { d[list].splice(i, 1); }) }, 'Remove'))));
+  const offer = offers[key], place = { position: q.position };
+  const save = () => act(key, async () => { await savePanel(q.id); delete drafts[key]; delete offers[key]; });
+  return h('div', { class: 'panel open' },
+    h('div', { class: 'row' }, h('label', { class: 'row grow' }, 'Name', h('input', { class: 'grow', 'data-key': `${at}name`, value: now.name, placeholder: q.position, oninput: typed((d, v) => { d.name = v; }) })),
+      h('button', { class: 'small', 'aria-label': 'Move this panel earlier', onclick: () => move('panel-up', place) }, '↑'),
+      h('button', { class: 'small', 'aria-label': 'Move this panel later', onclick: () => move('panel-down', place) }, '↓'),
+      h('button', { class: 'small', onclick: () => { ui.open = null; draw(); } }, 'Close')),
+    q.given ? h('p', { class: 'muted' }, `It uses the picture ${q.given}.`) : h('label', { class: 'field' }, 'Scene: what the picture shows', h('textarea', { rows: 4, 'data-key': `${at}scene`, value: now.scene, oninput: typed((d, v) => { d.scene = v; }) })),
+    !changed && q.advice.length > 0 && h('ul', { class: 'advice muted' }, q.advice.map(a => h('li', {}, a))),
+    !q.given && helps('suggest') && h('div', { class: 'stack' },
+      h('div', { class: 'row' }, h('button', { class: 'small', disabled: busy.has(`offer-${key}`), onclick: () => act(`offer-${key}`, async () => { await saveAll(); const id = ui.open || q.id; offers[`panel-${issue_()}-${id}`] = await call('POST', '/api/suggest', { issue: issue_(), position: q.position }); }) }, busy.has(`offer-${key}`) ? 'Thinking…' : 'Suggest a scene'),
+        h('span', { class: 'muted' }, `Sends your story, script and cast to ${state.helper.goes_to}`)),
+      offer && h('div', { class: 'offer' }, h('p', {}, offer.scene), h('p', { class: 'muted' }, offer.why),
+        h('div', { class: 'row' }, h('button', { class: 'small primary', onclick: () => { delete offers[key]; set(d => { d.scene = offer.scene; }); } }, 'Use it'), h('button', { class: 'small', onclick: () => { delete offers[key]; draw(); } }, 'No thanks')))),
+    who('character', 'characters'), who('thing', 'things'),
+    words('captions', 'Caption'), words('balloons', 'Balloon'),
+    h('div', { class: 'row' }, h('button', { class: 'small', onclick: () => set(d => { d.captions.push({ text: '', was: null }); }) }, '+ Caption'),
+      h('button', { class: 'small', onclick: () => set(d => { d.balloons.push({ text: '', who: d.characters[0]?.name || '', kind: 'speech', was: null }); }) }, '+ Balloon')),
+    h('div', { class: 'row' },
+      changed && h('button', { class: 'primary', disabled: busy.has(key), onclick: save }, 'Save panel'),
+      changed && h('button', { onclick: () => { delete drafts[key]; draw(); } }, 'Undo my changes'),
+      !changed && h('button', { onclick: () => { Object.assign(ui, { tab: 'Pictures', panel: q.id }); draw(); } }, 'Go to its picture'),
+      h('button', { onclick: () => move('panel-add', place) }, '+ Panel after this'),
+      h('button', { onclick: () => move('panel-remove', place) }, 'Remove panel')));
+}
+const issue_ = () => state.issue.name;
+
+function StoryFile(issue) {
+  return [h('div', { class: 'card' }, h('h2', {}, 'The script as a file'),
+    h('p', { class: 'muted' }, 'Everything is here, including what the other views leave out, such as where a balloon\'s tail points. It is only saved if it can be read.'),
+    issue.error && h('p', { class: 'bad' }, issue.error),
+    field(`script-${issue.name}`, issue.text, { label: 'script.yml', rows: 30, cls: 'script', name: 'Save script',
+      save: text => call('POST', '/api/script', { issue: issue.name, text, version: state.issue.version }) }))];
+}
+
+// AI help
+
+const LEVELS = { off: ['Off', 'Nothing is ever sent.'], tutor: ['Tutor', 'Answers questions about your comic. It never writes any of it.'],
+  suggest: ['Suggest', 'Also suggests a scene for a panel, for you to use or not.'], write: ['Write', 'Also plans the pages and writes the scenes from your story. Your words stay yours, and any it changed are marked.'] };
+const SERVICES = [['OpenAI', 'https://api.openai.com/v1'], ['OpenRouter', 'https://openrouter.ai/api/v1'], ['Ollama, on this computer', 'http://localhost:11434/v1'], ['LM Studio, on this computer', 'http://localhost:1234/v1']];
+
+function Helper() {
+  const now = state.helper, set = values => call('POST', '/api/helper', values), other = now.provider === 'openai';
+  const change = values => act('helper', async () => { await set(values); found = []; });
+  const key = (drafts.key || '').trim();
+  return [
+    h('div', { class: 'card' }, h('h2', {}, 'AI help with the story'),
+      h('p', { class: 'muted' }, 'Panelwright works without it. This is separate from the models that make pictures.'),
+      h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'How much help' }, now.levels.map(l => h('button', { role: 'radio', 'aria-checked': String(l === now.level), 'data-key': `level-${l}`, onclick: () => change({ level: l }) }, h('strong', {}, LEVELS[l][0]), h('span', {}, LEVELS[l][1]))))),
+    now.level !== 'off' && h('div', { class: 'card' }, h('h2', {}, 'Whose model'),
+      h('div', { class: 'chips' }, h('button', { 'aria-pressed': String(!other), onclick: () => change({ provider: 'anthropic' }) }, 'Anthropic (Claude)'), h('button', { 'aria-pressed': String(other), onclick: () => change({ provider: 'openai' }) }, 'Another service, or my own computer')),
+      other && h('div', { class: 'chips' }, SERVICES.map(([name, address]) => h('button', { 'aria-pressed': String(now.address === address), onclick: () => change({ address }) }, name))),
+      other && field('address', now.address, { label: 'Address', single: true, save: address => set({ address }), hint: 'Any service with the OpenAI chat format.' }),
+      h('label', { class: 'field' }, now.key ? 'Key (there is one)' : 'Key', h('input', { type: 'password', autocomplete: 'off', 'data-key': 'key', value: drafts.key || '', placeholder: now.key ? 'Type another to replace it' : '', oninput: e => { const was = !!(drafts.key || '').trim(); drafts.key = e.target.value; if (was !== !!e.target.value.trim()) draw(); } })),
+      h('div', { class: 'row' },
+        key && h('button', { class: 'primary small', onclick: () => act('helper', async () => { await set({ key }); delete drafts.key; }) }, 'Use this key'),
+        now.key && h('button', { class: 'small', onclick: () => change({ key: '' }) }, 'Forget the key'),
+        h('label', { class: 'row muted' }, h('input', { type: 'checkbox', checked: now.remember, 'data-key': 'remember', onchange: e => act('helper', () => set({ remember: e.target.checked })) }), 'Remember it after Panelwright closes')),
+      h('p', { class: 'muted' }, other ? 'A model on your own computer usually needs no key.' : 'Leave it empty to use a sign-in already on this computer, from `ant auth login` or ANTHROPIC_API_KEY. Use is billed to your own Anthropic account.', ' A remembered key is kept in .panelwright.yaml in your home folder, which only you can read, and never in a comic.'),
+      field('model', now.model, { label: other ? 'Model' : `Model (empty for ${now.usual})`, single: true, save: model => set({ model }) }),
+      h('div', { class: 'row' }, h('button', { class: 'small', disabled: busy.has('find'), onclick: () => act('find', async () => { await saveAll(); found = (await call('GET', '/api/helper/models')).models; if (!found.length) toast('It offers no models.'); }) }, 'Find models'),
+        found.length > 0 && h('select', { 'aria-label': 'Models found', 'data-key': 'found', onchange: e => act('helper', () => set({ model: e.target.value })) }, h('option', { value: '', selected: !found.includes(now.model), disabled: true }, 'Choose one'), found.map(m => h('option', { value: m, selected: m === now.model }, m))),
+        h('button', { class: 'small', disabled: busy.has('test'), onclick: () => act('test', async () => { await saveAll(); const r = await call('POST', '/api/helper/test'); toast(`It works. The model said: ${r.reply}`); }) }, busy.has('test') ? 'Trying…' : 'Try it')))].filter(Boolean);
 }
 
 // Look

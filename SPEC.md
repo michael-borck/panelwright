@@ -18,9 +18,24 @@ The app, in the order a person meets it:
 4. **Pictures.** Make candidates for a panel, pick one, or ask for one change to it. Pictures are made in a queue, so the person can carry on.
 5. **Book.** Read it, then save the PDFs.
 
-How it is built: `panelwright serve` is a local web page over the same code as the commands, laid out like Cartwright with tabs on the left and the result always in view on the right. It covers Cast, Pictures and Book, and edits the script as text. Still to come: a story typed or pasted and split into panels, dragging gutters and captions on the page, starting and opening projects from the page, and a Tauri window round it, as limn's desktop app has.
+How it is built: `panelwright serve` is a local web page over the same code as the commands, laid out like Cartwright with tabs on the left and the result always in view on the right. It covers all five steps, with AI help on a tab of its own. Still to come: dragging gutters and captions on the page, opening other projects from the page, and a Tauri window round it, as limn's desktop app has.
 
-The story step needs a language model, which nothing here uses yet. It would be the person's own choice of provider, as limn does for pictures, and the app has to work without one for somebody who writes the script themselves. AI help has levels, as Cartwright's has: off, a tutor that only explains, suggestions to accept or not, and writing. The person brings their own key.
+The story step can use a language model of the person's choice, with their own key, and works without one. AI help has levels, as Cartwright's has: off, a tutor that only explains, suggestions to accept or not, and writing. A split is a proposal, whoever made it. Every caption and balloon is compared with the story by plain code, not by the model, and any that differ are marked.
+
+## Others like it
+
+Looked up on 2026-12-17, from their own pages. None of them was run.
+
+| Tool | What it is | What is worth borrowing |
+| --- | --- | --- |
+| [Prompt2Panel](https://github.com/Fablestarexpanse/Prompt2Panel-Studio) | The nearest: a Windows app for ComfyUI, MIT. Style, cast, pages, lettering, EPUB, CBZ and PDF | Scripts in plain text with `Page` and `Panel` headings (the Story tab now reads these). Redrawing only part of a picture. CBZ and EPUB |
+| [Panelsmith](https://github.com/RamyAkin/panelsmith) | A topic in, a finished comic out. Apache-2.0 | Spotting a character drawn twice in one panel |
+| [ComicCraft AI](https://github.com/Seigi-91/comiccraft-ai) | Adapts novels, with a step to approve at each stage. MIT | A slider to compare a picture before and after a change. Showing which panels were made from one that is about to change |
+| [Kumanga](https://github.com/BotTony329/mangaharness) | Cut-out characters placed in panels, for manga. MIT | One undo for everything the AI did |
+| [BDnF](https://bdnf.bnf.fr/en) | The French national library's free app for schools. Ready-made art, no image model found | Being usable by a twelve-year-old |
+| [Comic Life](https://plasq.com/apps/comiclife/macwin/) | Commercial. Photos dropped into page templates | Page templates and lettering by direct dragging |
+
+What none of their pages describes together: the person's words checked against their story, every picture remade from a file in git, pictures chosen by a person and not a pipeline, and a booklet to fold and staple.
 
 ## What making the first comic has taught
 

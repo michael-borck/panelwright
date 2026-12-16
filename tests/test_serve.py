@@ -14,7 +14,8 @@ COAT = {"kind": "character", "name": "ann", "look": "coat"}
 
 
 @pytest.fixture
-def app(comic, limn):  # noqa: F811
+def app(comic, limn, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("PANELWRIGHT_CONFIG", str(tmp_path / "help.yaml"))
     with TestClient(
         create_app(Project(comic)), base_url="http://127.0.0.1", headers={"X-Panelwright": "1"}
     ) as client:

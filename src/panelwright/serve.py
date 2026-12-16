@@ -5,9 +5,7 @@ open in the browser could otherwise send them."""
 
 from __future__ import annotations
 
-import hashlib
 import io
-import random
 import re
 import threading
 from dataclasses import dataclass, replace
@@ -26,7 +24,7 @@ from . import __version__, pictures
 from . import book as books
 from .advice import scene_advice, script_advice
 from .arts import ARTS
-from .characters import BASE, FOLDERS, Look, load_look
+from .characters import BASE, FOLDERS, Look, add_cast, load_look
 from .checks import ComicError, read_yaml
 from .edit import replace_file, set_scene, set_values
 from .layout import Placed, lay_out
@@ -34,6 +32,8 @@ from .project import Project, load_style
 from .queue import Queue
 from .render import compose
 from .script import load_script
+from .story_api import Changed, Story, add_story, layouts, panel_state
+from .story_api import version as _version
 
 HERE = {"127.0.0.1", "localhost"}
 HEADER = "x-panelwright"  # another site cannot add this without being asked first, and is refused
@@ -105,6 +105,7 @@ def create_app(project: Project) -> FastAPI:
     root = project.root.resolve()
     project = Project(root)
     queue = Queue(root)
+    story = Story(project, queue)
     drawing = threading.Lock()  # pdfium draws one page at a time
     models: dict[str, list[str]] = {}
     page = (resources.files("panelwright") / "app" / "index.html").read_text(encoding="utf-8")
@@ -128,6 +129,10 @@ def create_app(project: Project) -> FastAPI:
     @app.exception_handler(ComicError)
     def explain(request: Request, e: ComicError) -> JSONResponse:
         return JSONResponse({"error": str(e).replace(f"{root}/", "")}, 400)
+
+    @app.exception_handler(Changed)
+    def changed(request: Request, e: Changed) -> JSONResponse:
+        return JSONResponse({"error": str(e)}, 409)
 
     # Reading
 
@@ -210,15 +215,17 @@ def create_app(project: Project) -> FastAPI:
         path = folder / "script.yml"
         text = path.read_text(encoding="utf-8")
         state = {"name": name, "text": text, "version": _version(text), "pages": []}
+        state |= story.state(folder)
         try:
             script, style = load_script(path), project.style()
             state["title"] = script.title or name
             state["advice"] = script_advice(script, project)
             for p in script.pages:
-                panels = []
+                panels, across = [], []
                 for item in lay_out(p, style.size, style.margin, style.gutter):
                     panel, r = item.panel, item.rect
                     if panel.rows:
+                        across += [w.text for w in panel.words]
                         continue
                     place = Place(
                         f"panel/{name}/{panel.id}",
@@ -243,6 +250,7 @@ def create_app(project: Project) -> FastAPI:
                             "cast": who,
                             "refs": panel.refs,
                             "words": [w.text for w in panel.words],
+                            **panel_state(panel),
                             "advice": scene_advice(panel),
                             "shape": r.w / r.h,
                             "rect": [
@@ -254,7 +262,15 @@ def create_app(project: Project) -> FastAPI:
                             **shown(place),
                         }
                     )
-                state["pages"].append({"number": p.number, "panels": panels})
+                state["pages"].append(
+                    {
+                        "number": p.number,
+                        "panels": panels,
+                        "across": across,  # words over a group of panels
+                        "layout": p.layout,
+                        "layouts": layouts(len(panels)),
+                    }
+                )
         except ComicError as e:
             state["error"] = str(e).replace(f"{root}/", "")
         return state
@@ -285,6 +301,7 @@ def create_app(project: Project) -> FastAPI:
             project.style()
         except ComicError as e:
             result["look"]["error"] = str(e).replace(f"{root}/", "")
+        result["helper"] = story.settings.public()
         if names:
             result["issue"] = issue_state(issue if issue in names else names[0])
         return result
@@ -348,22 +365,8 @@ def create_app(project: Project) -> FastAPI:
         return {}
 
     @app.post("/api/cast")
-    def add_cast(new: Describe) -> dict:
-        if new.kind not in FOLDERS:
-            raise ComicError(f"unknown kind '{new.kind}'")
-        if not NAME.fullmatch(new.name):
-            raise ComicError("a name may have only letters, digits, - and _")
-        if not new.description.strip():
-            raise ComicError("describe it in a few words first")
-        folder = root / FOLDERS[new.kind] / new.name
-        if folder.exists():
-            raise ComicError(f"there is already a {new.kind} called '{new.name}'")
-        folder.mkdir(parents=True)
-        path = folder / f"{new.kind}.yml"
-        path.write_text("{}\n", encoding="utf-8")
-        values = {"description": new.description.strip(), "seed": random.randrange(1, 100_000)}
-        path.write_text("# Written by the app. Edit it here or there.\n", encoding="utf-8")
-        set_values(path, values, read_yaml)
+    def new_cast(new: Describe) -> dict:
+        add_cast(root, new.kind, new.name, new.description)
         return {}
 
     @app.post("/api/describe")
@@ -385,17 +388,20 @@ def create_app(project: Project) -> FastAPI:
     @app.post("/api/scene")
     def scene(new: Scene) -> dict:
         path = project.issue(new.issue) / "script.yml"
-        set_scene(path, new.position, new.scene.strip(), load_script)
+        with story.editing:
+            set_scene(path, new.position, new.scene.strip(), load_script)
         return {}
 
     @app.post("/api/script")
-    def save_script(new: Script) -> Response:
+    def save_script(new: Script) -> dict:
         path = project.issue(new.issue) / "script.yml"
-        if _version(path.read_text(encoding="utf-8")) != new.version:
-            said = "The script has changed since you opened it. Copy your words, then reload"
-            return JSONResponse({"error": said}, 409)
-        replace_file(path, new.text, load_script)
-        return JSONResponse({})
+        with story.editing:
+            if _version(path.read_text(encoding="utf-8")) != new.version:
+                raise Changed(
+                    "The script has changed since you opened it. Copy your words, then reload"
+                )
+            replace_file(path, new.text, load_script)
+        return {}
 
     @app.post("/api/make")
     def make(ask: Make) -> dict:
@@ -483,11 +489,8 @@ def create_app(project: Project) -> FastAPI:
             "warnings": [w for p in pages for w in p.warnings],
         }
 
+    add_story(app, story)
     return app
-
-
-def _version(text: str) -> str:
-    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
 def _inside(root: Path, path: str) -> Path:

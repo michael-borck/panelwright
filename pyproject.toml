@@ -12,7 +12,9 @@ license-files = ["LICENSE", "src/panelwright/fonts/OFL-*.txt"]
 authors = [{ name = "Michael Borck" }]
 requires-python = ">=3.10"
 dependencies = [
+    "anthropic>=2.0",
     "fastapi>=0.110",
+    "httpx2>=2.0",
     "limn>=0.5.0",
     "pillow>=10.0",
     "pypdfium2>=4.30",

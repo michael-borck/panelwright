@@ -246,5 +246,5 @@ def create_project(root: Path, size: str, issue: str, art: str = "modern") -> Pa
     (root / "style.yml").write_text(style, encoding="utf-8")
     script.write_text((templates / "script.yml").read_text(encoding="utf-8"), encoding="utf-8")
     if not ignore.exists():
-        ignore.write_text("candidates/\n", encoding="utf-8")
+        ignore.write_text("candidates/\nearlier/\n", encoding="utf-8")
     return script

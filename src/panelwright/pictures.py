@@ -425,6 +425,43 @@ def is_stale(view: Path, base: Path) -> bool:
     return bool(made_from) and _hash(base.read_bytes()) not in made_from
 
 
+def rename_panel(project: Path, issue: Path, old: str, new: str) -> None:
+    """Move a panel's pictures to its new name, and follow it in the records of those made from it."""
+    moves = [(issue / "panels" / f"{old}{end}", f"{new}{end}") for end in (".png", ".json")]
+    moves = [(a, a.with_name(b)) for a, b in [*moves, (issue / "candidates" / old, new)]]
+    for source, target in moves:
+        # A disk may see Boat and boat as one name, and then the target is the source.
+        if source.exists() and target.exists() and not source.samefile(target):
+            raise ComicError(
+                f"there are already pictures called '{new}', from an earlier panel. Choose another"
+            )
+    for source, target in moves:
+        if source.exists():
+            source.rename(target)
+    place = issue.resolve().relative_to(project.resolve()).as_posix()
+    before, after = (
+        (f"{place}/panels/{old}.png", f"{place}/candidates/{old}/"),
+        (
+            f"{place}/panels/{new}.png",
+            f"{place}/candidates/{new}/",
+        ),
+    )
+    for path in [*issue.glob("panels/[!.]*.json"), *issue.glob("candidates/*/[!.]*.json")]:
+        try:
+            record = read_record(path)
+        except ComicError:
+            continue
+        moved = False
+        for ref in record["refs"]:
+            if ref["path"] == before[0]:
+                ref["path"], moved = after[0], True
+            elif ref["path"].startswith(before[1]):
+                ref["path"], moved = after[1] + ref["path"][len(before[1]) :], True
+        if moved:
+            text = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
+            path.write_text(text, encoding="utf-8")
+
+
 def read_record(path: Path) -> dict:
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
