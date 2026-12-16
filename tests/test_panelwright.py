@@ -5,6 +5,7 @@ import pytest
 from PIL import Image
 from typer.testing import CliRunner
 
+from panelwright.arts import ARTS
 from panelwright.book import booklet_order, choose_sheet
 from panelwright.checks import ComicError
 from panelwright.cli import app
@@ -274,3 +275,23 @@ def test_example_has_no_warnings(tmp_path):
     shutil.copytree(EXAMPLE, tmp_path / "example")
     result = run("page", "--project", tmp_path / "example")
     assert result.exit_code == 0 and "Check" not in result.output
+
+
+# Art styles
+
+
+def test_a_comic_starts_from_an_art_style_and_may_use_its_own_words(tmp_path):
+    folder = tmp_path / "c"
+    assert run("new", folder, "--art", "newsprint").exit_code == 0
+    path = folder / "style.yml"
+    assert load_style(path).words == ARTS["newsprint"].words
+    path.write_text("art: newsprint\nwords: charcoal on grey paper\n")
+    style = load_style(path)
+    assert (style.words, style.negative) == ("charcoal on grey paper", ARTS["newsprint"].negative)
+    path.write_text("words: charcoal\n")
+    assert load_style(path).negative == ""
+    path.write_text("art: crayon\n")
+    with pytest.raises(ComicError, match="newsprint"):
+        load_style(path)
+    assert "crayon" in run("new", tmp_path / "d", "--art", "crayon").output
+    assert ARTS["photo"].words in run("styles").output

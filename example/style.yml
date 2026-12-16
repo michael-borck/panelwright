@@ -23,9 +23,14 @@ lettering:
   hand: {font: patrick-hand, size: 9, fill: "#fff7d6"}
 
 # The pictures. limn makes them, using the server and password in its own ~/.limn.yaml.
-# `words` starts every prompt. Panelwright adds all lettering itself, so ask for none.
-words: "1981 vintage video game box art, airbrushed gouache painting, rich saturated colour, no text"
-negative: "text, letters, words, logo, watermark, signature, frame, border, speech balloon, photo"
+# The art style to start from: newsprint, modern, painted, pixel or photo. `panelwright styles` shows
+# the words each one uses.
+art: newsprint
+# For a style of your own, write your own words here. They are used in place of the art style's.
+# `words` starts every prompt, and `negative` is what to avoid. Panelwright adds all lettering
+# itself, so ask for none.
+# words: "charcoal drawing on rough grey paper, deep shadows, no text"
+# negative: "text, letters, logo, watermark, frame, colour, photo"
 # model: the model's name. Without it, limn uses its own default
 # provider: one of the names under `providers` in ~/.limn.yaml
 candidates: 4        # how many pictures to offer each time

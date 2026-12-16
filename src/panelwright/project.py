@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
+from .arts import ARTS
 from .checks import ComicError, Problems, read_yaml
 
 INCH = 25.4
@@ -86,7 +87,7 @@ def load_style(path: Path) -> Style:
     problems = Problems(path)
     known = {
         "size", "margin", "gutter", "border", "paper", "ink", "page_numbers", "dpi", "min_size",
-        "lettering", "words", "negative", "model", "provider", "candidates", "settings",
+        "lettering", "art", "words", "negative", "model", "provider", "candidates", "settings",
     }  # fmt: skip
     data = problems.mapping(read_yaml(path) or {}, known, "")
 
@@ -134,6 +135,17 @@ def load_style(path: Path) -> Style:
             colour=colour(raw, "colour", ink, f"{where}, colour"),
             caps=yes_no(raw, "caps", False, f"{where}, caps"),
         )
+    art = data.get("art")
+    if art is not None and art not in ARTS:
+        problems.add("art", f"no art style {art!r} (known: {', '.join(ARTS)})")
+        art = None
+    ready = ARTS.get(art)
+
+    def own_or(key: str) -> str:
+        """The comic's own words. Without any, those of the art style it starts from."""
+        own = str(data.get(key) or "").strip()
+        return own or (getattr(ready, key) if ready else "")
+
     style = Style(
         size=size,
         margin=number("margin", 8, zero_ok=True),
@@ -145,8 +157,8 @@ def load_style(path: Path) -> Style:
         dpi=round(number("dpi", 300)),
         min_size=number("min_size", 6),
         lettering=lettering,
-        words=str(data.get("words") or "").strip(),
-        negative=str(data.get("negative") or "").strip(),
+        words=own_or("words"),
+        negative=own_or("negative"),
         model=data.get("model"),
         provider=data.get("provider"),
         candidates=round(number("candidates", 4)),
@@ -210,9 +222,11 @@ class Project:
         )
 
 
-def create_project(root: Path, size: str, issue: str) -> Path:
+def create_project(root: Path, size: str, issue: str, art: str = "modern") -> Path:
     """Start a project and its first issue. Returns the new script's path."""
     parse_size(size)
+    if art not in ARTS:
+        raise ComicError(f"no art style '{art}' (known: {', '.join(ARTS)})")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", issue):
         raise ComicError(
             "an issue's name may have only letters, digits, dots, dashes and underscores"
@@ -223,7 +237,8 @@ def create_project(root: Path, size: str, issue: str) -> Path:
         if path.exists():
             raise ComicError(f"{path} already exists, so nothing was changed")
     templates = resources.files("panelwright") / "templates"
-    style = (templates / "style.yml").read_text(encoding="utf-8").replace("SIZE", size, 1)
+    style = (templates / "style.yml").read_text(encoding="utf-8")
+    style = style.replace("SIZE", size, 1).replace("ART", art, 1)
     script.parent.mkdir(parents=True, exist_ok=True)
     (root / "characters").mkdir(exist_ok=True)
     (root / "style.yml").write_text(style, encoding="utf-8")

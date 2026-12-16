@@ -12,6 +12,7 @@ import typer
 from . import book as books
 from . import pictures
 from .advice import script_advice
+from .arts import ARTS
 from .characters import BASE, VIEWS, load_look
 from .checks import ComicError
 from .layout import Placed, lay_out
@@ -60,10 +61,20 @@ def new(
         "a5", help="a5, half-letter, pack-in, us-comic, or millimetres: 120x180."
     ),
     issue: str = typer.Option("01", help="A name for the first issue."),
+    art: str = typer.Option("modern", help=f"The art style: {', '.join(ARTS)}."),
 ) -> None:
     """Start a comic project."""
-    script = create_project(folder, size, issue)
+    script = create_project(folder, size, issue, art)
     typer.echo(f"Started {folder}. Write the script in {script}, then run `panelwright page`.")
+
+
+@app.command()
+@explained
+def styles() -> None:
+    """List the ready-made art styles and the words each one uses."""
+    for name, art in ARTS.items():
+        typer.echo(f"{name}: {art.about}\n  words: {art.words}\n  negative: {art.negative}\n")
+    typer.echo("Choose one with `art:` in style.yml. Write `words:` there to use your own.")
 
 
 @app.command()

@@ -15,7 +15,7 @@ pages:
         panels:
           - characters: [{name: keeper, look: indoors, view: 3q}]
             name: stove
-            scene: a small round kitchen in a lighthouse at night, white stone walls, warm lamp light. The keeper sets a dented tin kettle on a black iron stove
+            scene: inside a small lighthouse kitchen at night, a curved white stone wall behind, warm lamp light. The keeper sets a dented tin kettle on a black iron stove
             balloons:
               - {who: keeper, text: "Ten minutes. Then the lamp, then the log.", tail: [0.55, 0.5]}
       # A panel can hold rows of its own. Its words go across the whole group.
@@ -54,14 +54,14 @@ pages:
       - panels:
           - characters: [{name: keeper, look: oilskins, view: front}]
             name: doorway
-            scene: a small round kitchen in a lighthouse at night, white stone walls, warm lamp light. The keeper stands in the open doorway, one hand on the frame, out of breath
+            scene: inside a small lighthouse kitchen at night, a curved white stone wall behind, warm lamp light. The keeper stands in the open doorway, one hand on the frame, out of breath
             balloons:
               - {who: keeper, kind: whisper, text: "Still whistling.", tail: [0.5, 0.6]}
       - height: 2
         panels:
           - width: 3
             name: two-cups
-            scene: close view of two plain tin cups of tea side by side on a scrubbed wooden table, a small round kitchen in a lighthouse at night, white stone walls, warm lamp light
+            scene: close view of two plain tin cups of tea side by side on a scrubbed wooden table, inside a small lighthouse kitchen at night, a curved white stone wall behind, warm lamp light
             captions: [{text: "There were always two cups.", at: bottom-left}]
           - width: 2
             name: log-book

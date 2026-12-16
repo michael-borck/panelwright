@@ -169,10 +169,9 @@ Choose the size before making pictures. Layouts are shares of the page, so chang
 
 ## Style
 
-- **First choice:** 1981 painted video game box art, as used for the Wake Diver and County Seat paintings.
-- **Fallback:** traditional comic art, with black outlines and a limited palette.
+A comic starts from a ready-made art style, set by `art:` in `style.yml`: `newsprint`, `modern`, `painted`, `pixel` or `photo`. `panelwright styles` lists them with their words. `words:` and `negative:` in the same file replace the ready-made ones, which is how a person makes a style of their own. The app does the same with a box to edit: pick a style, see its words, change them.
 
-The style lives in `style.yml`, so trying the other one means changing one file. An optional print pass (paper grain, halftone dots, shared palette) may help separate pictures look like one book.
+Wake Diver's comics use comic art, chosen by Michael on 2026-12-16 over the painted look of the box. An optional print pass (paper grain, halftone dots, shared palette) may help separate pictures look like one book.
 
 ## Order of work
 
