@@ -59,6 +59,7 @@ class Style:
     provider: str | None
     candidates: int
     settings: dict  # passed to limn as they are
+    trim: bool = True  # cut off white paper a model has drawn round a picture
 
 
 def builtin_font(name: str) -> Path:
@@ -89,6 +90,7 @@ def load_style(path: Path) -> Style:
     known = {
         "size", "margin", "gutter", "border", "paper", "ink", "page_numbers", "dpi", "min_size",
         "lettering", "art", "words", "negative", "model", "ref_model", "provider", "candidates", "settings",
+        "trim",
     }  # fmt: skip
     data = problems.mapping(read_yaml(path) or {}, known, "")
 
@@ -165,6 +167,7 @@ def load_style(path: Path) -> Style:
         provider=data.get("provider"),
         candidates=round(number("candidates", 4)),
         settings=problems.mapping(data.get("settings") or {}, LIMN_SETTINGS, "settings"),
+        trim=yes_no(data, "trim", True, "trim"),
     )
     if not 1 <= style.candidates <= 20:
         problems.add("candidates", "must be from 1 to 20")

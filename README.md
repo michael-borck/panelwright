@@ -47,7 +47,7 @@ Pictures are made in a queue, so you can carry on while they arrive. The app and
 
 ### Arranging the page
 
-Drag a caption or balloon to move it, and drag the gap between two panels to resize them. Click a balloon to aim, add or remove its tail. Arrow keys work too. Words stay inside their own panel. "Place it for me" goes back to automatic placing, and "Undo the last move" steps back through your changes.
+Drag a caption or balloon to move it, and drag the gap between two panels to resize them. Click words to change what they say, the size of the letters or the shape of the balloon (speech, thought, whisper or shout), to remove them, or to aim, add or remove a tail. Drag the handle on their right side to make them wider or narrower. "+ Caption" and "+ Balloon" add new ones where you click. All of it is written to the script. Arrow keys work too. Words stay inside their own panel. "Place it for me" goes back to automatic placing, and "Undo the last change" steps back through your changes.
 
 ### From a story to panels
 

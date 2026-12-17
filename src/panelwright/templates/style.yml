@@ -35,5 +35,6 @@ art: ART
 # ref_model: another one to use when there are reference pictures, as there are for most panels
 # provider: one of the names under `providers` in ~/.limn.yaml
 candidates: 4        # how many pictures to offer each time
+trim: true           # cut off the white paper some models draw round a picture
 # settings:          # passed to limn as they are: steps, cfg_scale, sampler, scheduler,
 #   steps: 30        # loras, ref_mode, ref_weight, timeout

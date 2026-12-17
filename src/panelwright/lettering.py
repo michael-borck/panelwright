@@ -99,7 +99,7 @@ def _measure(words: Words, look: Lettering, font: str, size: float, room: Rect):
 
     # A balloon: the words' rectangle has to fit inside the rounded outline.
     grow = 2 ** (1 / ROUNDNESS)
-    pad = em * (1.3 if words.kind == "thought" else 0.4)
+    pad = em * {"thought": 1.3, "shout": 1.5}.get(words.kind, 0.4)
     best = None
     for share in range(20, 101, 5):
         lines = wrap(text, font, size, (most - 2 * pad) / grow * share / 100)
@@ -107,7 +107,8 @@ def _measure(words: Words, look: Lettering, font: str, size: float, room: Rect):
         h = len(lines) * leading * grow + 2 * pad
         if w > most + 0.01 or h > room.h:
             continue
-        miss = abs(math.log(w / h / SHAPE))
+        # A width of its own is the width to have. Otherwise, the best-looking shape.
+        miss = most - w if words.width else abs(math.log(w / h / SHAPE))
         if best is None or miss < best[0]:
             best = (miss, w, h, lines)
     return best and best[1:]
@@ -167,7 +168,7 @@ def set_words(placed: list[Placed], style: Style) -> tuple[list[Box], list[str]]
             if missing:
                 warnings.append(f"{name}: {look.font.name} has no {' '.join(missing)} ({short!r})")
 
-            size = look.size
+            size = wanted = words.size or look.size
             while (
                 fit := _measure(words, look, font, size, room)
             ) is None and size > style.min_size:
@@ -179,7 +180,7 @@ def set_words(placed: list[Placed], style: Style) -> tuple[list[Box], list[str]]
             rect = _place(words, w, h, room, [b.rect for b in boxes])
             if any(rect.overlaps(b.rect) for b in boxes):
                 warnings.append(f"{name}: {short!r} covers other words")
-            if size < look.size:
+            if size < wanted:
                 warnings.append(f"{name}: {short!r} was made smaller to fit, {size:g} pt")
             box = Box(words, rect, lines, font, size, look)
             if words.tail:

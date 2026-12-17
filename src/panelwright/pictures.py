@@ -14,13 +14,14 @@ import shutil
 import sys
 import threading
 from collections.abc import Callable, Iterator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 import limn
 from limn.config import ConfigurationError, load_config, resolve_settings
-from limn.core import generate
+from limn.core import free_memory, generate
 from limn.providers import PROVIDERS, ProviderError
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -37,6 +38,7 @@ STEP = 32
 OWN_REF, OWN_PANEL = 1536, 4096  # the most pixels kept of a person's own picture
 TIMEOUT = 600  # seconds. The first picture after a server starts can take minutes
 
+_loaded: tuple[str, str] | None = None  # the service and model last asked, by this program
 _numbering = threading.Lock()  # the app makes a picture while a person uploads another
 
 
@@ -285,6 +287,7 @@ def make(
     )
     first = wanted["seed"] if wanted["seed"] is not None else random.randrange(2**31 - count)
     folder.mkdir(parents=True, exist_ok=True)
+    _make_room(settings)
     for seed in range(first, first + count):
         try:
             images = _ask(wanted["prompt"], {**settings, "seed": seed}, refs or None, say)
@@ -303,6 +306,22 @@ def make(
         yield _keep(folder, data, record)
 
 
+def _make_room(settings: dict) -> None:
+    """Have the server unload the last model before it loads another, as two may not fit.
+
+    Never before the first, as what is loaded then is somebody else's."""
+    global _loaded
+    wanted = (str(settings["provider"]), str(settings["model"]))
+    if _loaded and _loaded != wanted and _loaded[0] == wanted[0]:
+        _free(settings)
+    _loaded = wanted
+
+
+def _free(settings: dict) -> None:
+    with suppress(ProviderError, ValueError):  # only SwarmUI can, and the picture may work anyway
+        free_memory({k: v for k, v in settings.items() if k != "refs"})
+
+
 def _ask(prompt: str, settings: dict, refs: list[bytes] | None, say: Callable[[str], None]) -> list:
     """Ask limn, and once more if the server was short of memory, which changing models can cause."""
     try:
@@ -313,6 +332,7 @@ def _ask(prompt: str, settings: dict, refs: list[bytes] | None, say: Callable[[s
         # Said aloud, because whoever runs the server will want to know.
         now = datetime.now().astimezone().strftime("%H:%M:%S %z")
         say(f"Note: the server ran out of memory at {now}. Asking again: {e}")
+    _free(settings)
     return generate(prompt, settings, refs=refs)
 
 

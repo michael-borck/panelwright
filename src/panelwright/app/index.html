@@ -90,6 +90,9 @@ aside { position: sticky; top: 16px; align-self: start; display: grid; gap: 12px
 .sheet .edge, .sheet .edge:hover { cursor: row-resize; outline: none; } .sheet .edge.across { cursor: col-resize; }
 .sheet .edge:hover::after, .sheet .edge:focus-visible::after, .sheet .edge.moving::after { opacity: 1; }
 .sheet .tip { width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 99px; background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 4px #0006; cursor: crosshair; }
+.sheet .side { width: 12px; height: 22px; margin: -11px 0 0 -6px; border-radius: 4px; background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 4px #0006; cursor: ew-resize; }
+.small[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sheet.adding button { cursor: crosshair; } .sheet.adding button:hover { outline-style: dashed; }
 .sheet .moving { z-index: 2; opacity: .85; box-shadow: 0 2px 12px #0006; }
 .job { display: flex; gap: 10px; align-items: baseline; font-size: 14px; }
 .job span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -112,6 +115,7 @@ const VIEW_NAMES = { base: 'First picture', front: 'Front', '3q': 'Three-quarter
 let state = null, jobs = [], models = { models: [], usual: null, error: '' }, book = null;
 const drafts = {}, picked = {}, offers = {}, busy = new Set();
 let answer = null, found = [];  // from the AI helper: its last answer, and the models it offers
+let adding = null;  // 'captions' or 'balloons', while the person chooses where a new one goes
 let held = null, moves = [];  // the words picked on the page, and what can be undone there
 let moving = false, ghost = null, behind = false;  // while something is dragged
 let savers = {};  // how to save each box now on the screen
@@ -129,7 +133,7 @@ function h(tag, props = {}, ...kids) {
     else if (k === 'style') Object.assign(e.style, v);
     else e.setAttribute(k, v === true ? '' : v);
   }
-  e.append(...kids.flat().filter(k => k != null && k !== false));
+  e.append(...kids.flat(Infinity).filter(k => k != null && k !== false));
   return e;
 }
 
@@ -258,7 +262,7 @@ function side() {
   if (!pages.length) return [h('div', { class: 'card' }, h('p', { class: 'muted' }, state.issue?.error ? 'The page appears here once the script can be read. See the Story tab.' : 'No pages yet.'))];
   if (!pages.some(p => p.number === ui.page)) ui.page = 1;
   const page = pages.find(p => p.number === ui.page);
-  const stamp = JSON.stringify([state.issue.version, state.look.art, page.panels.map(p => p.chosen)]);
+  const stamp = JSON.stringify([state.issue.version, state.look.trim, page.panels.map(p => p.chosen)]);
   let hash = 0; for (const c of stamp) hash = (hash * 31 + c.charCodeAt(0)) | 0;
   const go = n => { ui.page = n; draw(); };
   const made = pages.flatMap(p => p.panels), full = made.filter(p => p.chosen || p.given).length;
@@ -269,12 +273,12 @@ function side() {
         h('span', {}, `Page ${ui.page} of ${pages.length}`),
         h('button', { class: 'small', disabled: ui.page === pages.length, onclick: () => go(ui.page + 1) }, 'Next')),
       h('span', { class: 'muted' }, `${full} of ${made.length} panels have a picture`)),
-    h('div', { class: 'sheet' },
+    h('div', { class: adding ? 'sheet adding' : 'sheet' },
       pageImage(`/api/page/${encodeURIComponent(state.issue.name)}/${ui.page}.png?v=${hash}`, ui.page),
       page.panels.map(p => h('button', { 'aria-label': `Panel ${p.id}`, title: p.id, 'aria-pressed': String(ui.tab === 'Pictures' && ui.panel === p.id),
         style: { left: `${p.rect[0] * 100}%`, top: `${p.rect[1] * 100}%`, width: `${p.rect[2] * 100}%`, height: `${p.rect[3] * 100}%` },
-        onclick: () => { held = null; ui.tab = 'Pictures'; ui.panel = p.id; draw(); } })),
-      page.edges.map(e => edgeHandle(page, e)), page.words.map(w => wordsHandle(page, w)), tipHandle(page), ghost),
+        onclick: e => { if (adding) return addWords(p, e); held = null; ui.tab = 'Pictures'; ui.panel = p.id; draw(); } })),
+      !adding && [page.edges.map(e => edgeHandle(page, e)), page.words.map(w => wordsHandle(page, w)), sideHandle(page), tipHandle(page)], ghost),
     onPage(page), jobList()];
 }
 
@@ -284,16 +288,40 @@ const pct = n => `${n * 100}%`, clamp = (n, low, high) => Math.max(low, Math.min
 const wordsId = (page, w) => `${state.issue.name}/${page.number}/${w.holder}/${w.list}/${w.index}`;
 const heldOn = page => page.words.find(w => wordsId(page, w) === held);
 
+async function send(path, body) {
+  const made = await call('POST', path, { issue: state.issue.name, version: state.issue.version, page: ui.page, ...body });
+  moves.push(made); if (moves.length > 50) moves.shift();
+  return made;
+}
 async function change(path, body) {
   let made;
-  const done = await act('drag', async () => {
-    made = await call('POST', path, { issue: state.issue.name, version: state.issue.version, page: ui.page, ...body });
-  });
-  if (done) { moves.push(made); if (moves.length > 50) moves.shift(); }
+  await act('drag', async () => { made = await send(path, body); });
   if (!waiting) ghost = null;
   draw();
+  return made;
 }
-const place = (w, what, to) => change('/api/place', { holder: w.holder, list: w.list, index: w.index, what, to });
+const spotOf = w => ({ holder: w.holder, list: w.list, index: w.index });
+const place = (w, what, more = {}) => change('/api/place', { ...spotOf(w), what, ...more });
+
+/** An open panel on the Story tab counts its captions and balloons, so those have to stay put. */
+function settled(position) {
+  const panel = panelsOf(state.issue).find(p => p.position === position);
+  if (!panel || !(panelKey(panel) in drafts)) return true;
+  toast(`You have changes to the panel ${panel.id} that are not saved. Save or undo them on the Story tab first.`);
+  return false;
+}
+
+async function addWords(panel, e) {
+  if (!settled(panel.position)) return;
+  const r = e.currentTarget.parentElement.getBoundingClientRect(), [x, y, w, h_] = panel.rect;
+  // Pressed with a key, it has no place, so the middle of the panel does.
+  const to = e.detail ? [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] : [x + w / 2, y + h_ / 2];
+  const list = adding; adding = null;
+  const made = await change('/api/words', { list, to });
+  if (!made) return;
+  held = `${state.issue.name}/${ui.page}/${made.spot.holder}/${list}/${made.spot.index}`; draw();
+  const box = document.querySelector('[data-key^="says-"]'); box?.focus(); box?.select();
+}
 
 /** Pointer and arrow keys for a handle. `show` draws it at a distance from where it was, in shares
     of the page, and returns the distance it allows. `drop` is given that. */
@@ -335,6 +363,7 @@ function dragged(handle, { show, drop, click }) {
   return handle;
 }
 
+const KINDS = ['speech', 'thought', 'whisper', 'shout'];
 function wordsHandle(page, w) {
   const [x, y, wide, high] = w.rect, id = wordsId(page, w);
   const box = h('button', { class: 'hold', 'data-key': `words-${id}`, 'aria-pressed': String(id === held), title: 'Drag to move',
@@ -349,7 +378,7 @@ function wordsHandle(page, w) {
         backgroundSize: `${r.width}px ${r.height}px`, backgroundPosition: `${-x * r.width}px ${-y * r.height}px` });
       return [dx, dy];
     },
-    drop: ([dx, dy]) => { held = id; place(w, 'move', [x + dx + wide / 2, y + dy + high / 2]); } });
+    drop: ([dx, dy]) => { held = id; place(w, 'move', { to: [x + dx + wide / 2, y + dy + high / 2] }); } });
 }
 
 function tipHandle(page) {
@@ -359,7 +388,19 @@ function tipHandle(page) {
   const dot = h('button', { class: 'hold tip', 'data-key': 'tip', title: 'Drag to aim the tail', 'aria-label': 'Where the tail points. Arrow keys move it', style: { left: pct(x), top: pct(y) } });
   return dragged(dot, {
     show: ([dx, dy]) => { dx = clamp(dx, -x, 1 - x); dy = clamp(dy, -y, 1 - y); Object.assign(dot.style, { left: pct(x + dx), top: pct(y + dy) }); return [dx, dy]; },
-    drop: ([dx, dy]) => place(w, 'tail', [x + dx, y + dy]) });
+    drop: ([dx, dy]) => place(w, 'tail', { to: [x + dx, y + dy] }) });
+}
+
+function sideHandle(page) {
+  const w = heldOn(page);
+  if (!w) return null;
+  const [x, y, wide, high] = w.rect;
+  const grip = h('button', { class: 'hold side', 'data-key': 'side', title: 'Drag to make it wider or narrower', 'aria-label': 'Width. Left and right arrow keys change it', style: { left: pct(x + wide), top: pct(y + high / 2) } });
+  return dragged(grip, {
+    show: ([dx]) => { dx = clamp(dx, 0.04 - wide, 1 - x - wide); grip.style.left = pct(x + wide + dx);
+      const box = document.querySelector(`[data-key="${CSS.escape(`words-${held}`)}"]`); if (box) box.style.width = pct(wide + dx);
+      return [dx, 0]; },
+    drop: ([dx]) => place(w, 'width', { value: wide + dx }) });
 }
 
 function edgeHandle(page, e) {
@@ -381,13 +422,23 @@ function onPage(page) {
   const w = heldOn(page), last = moves.at(-1), [x, y, wide, high] = w?.rect || [], still = busy.has('drag');
   const back = last?.version === state.issue.version && h('button', { class: 'small', disabled: still, onclick: async () => {
     if (await act('drag', () => call('POST', '/api/script', { issue: state.issue.name, text: last.undo, version: last.version }))) { moves.pop(); draw(); }
-  } }, 'Undo the last move');
-  const ask = (name, what, to) => h('button', { class: 'small', disabled: still, onclick: () => place(w, what, to) }, name);
+  } }, 'Undo the last change');
+  const ask = (name, what, more) => h('button', { class: 'small', disabled: still, onclick: () => place(w, what, more) }, name);
+  const begin = (list, name) => h('button', { class: 'small', 'aria-pressed': String(adding === list), 'data-key': `add-${list}`, onclick: () => { adding = adding === list ? null : list; held = null; draw(); } }, name);
+  const step = n => ({ value: Math.round(Math.max(1, w.size + n) * 2) / 2 });
   return h('div', { class: 'stack', style: { gap: '8px' } },
-    w ? h('p', { class: 'muted' }, `“${w.text}”`) : h('p', { class: 'muted' }, 'Drag words, or the gap between two panels, to move them. Click words to choose them.'),
-    (w || back) && h('div', { class: 'row' },
+    w ? field(`says-${held}-${w.text}`, w.text, { label: w.list === 'captions' ? 'Caption' : 'Balloon', rows: 2, name: 'Save words', save: text => {
+        if (!settled(w.holder)) throw new Error('Not saved yet.');
+        return send('/api/place', { ...spotOf(w), what: 'text', text });
+      } })
+      : h('p', { class: 'muted' }, adding ? 'Now click the panel where it should go.' : 'Drag words, or the gap between two panels, to move them. Click words to change them.'),
+    w && h('div', { class: 'row' },
+      w.list === 'balloons' && h('select', { 'aria-label': 'Shape', 'data-key': 'shape', disabled: still, onchange: e => place(w, 'kind', { text: e.target.value }) }, KINDS.map(k => h('option', { value: k, selected: k === w.kind }, k))),
+      ask('Smaller letters', 'size', step(-1)), ask('Bigger letters', 'size', step(1)), h('span', { class: 'muted' }, `${w.size} pt`), w.sized && ask('Usual size', 'size', {})),
+    h('div', { class: 'row' }, !w && begin('captions', '+ Caption'), !w && begin('balloons', '+ Balloon'),
       w?.placed && ask('Place it for me', 'auto'),
-      w?.list === 'balloons' && (w.tip ? ask('Remove the tail', 'no-tail') : ask('Add a tail', 'tail', [x + wide / 2, Math.min(y + high + 0.05, 0.98)])),
+      w?.list === 'balloons' && (w.tip ? ask('Remove the tail', 'no-tail') : ask('Add a tail', 'tail', { to: [x + wide / 2, Math.min(y + high + 0.05, 0.98)] })),
+      w && h('button', { class: 'small', disabled: still, onclick: async () => { if (settled(w.holder) && await place(w, 'remove')) { held = null; draw(); } } }, 'Remove'),
       w && h('button', { class: 'small', onclick: () => { held = null; draw(); } }, 'Done'), back),
     page.warnings.length > 0 && h('ul', { class: 'advice muted' }, page.warnings.map(t => h('li', {}, t))));
 }
@@ -593,7 +644,7 @@ function panelEditor(q, move) {
   };
   const words = (list, name) => h('div', { class: 'stack', style: { gap: '6px' } }, now[list].length > 0 && h('span', { class: 'muted' }, `${name}s`), now[list].map((w, i) => h('div', { class: 'words' },
     list === 'balloons' && h('input', { 'aria-label': 'Who says it', placeholder: 'Who', 'data-key': `${at}${list}-who-${i}`, value: w.who, oninput: typed((d, v) => { d[list][i].who = v; }) }),
-    list === 'balloons' && h('select', { 'aria-label': 'Kind of balloon', 'data-key': `${at}${list}-kind-${i}`, onchange: e => set(d => { d[list][i].kind = e.target.value; }) }, ['speech', 'thought', 'whisper'].map(k => h('option', { value: k, selected: k === w.kind }, k))),
+    list === 'balloons' && h('select', { 'aria-label': 'Kind of balloon', 'data-key': `${at}${list}-kind-${i}`, onchange: e => set(d => { d[list][i].kind = e.target.value; }) }, KINDS.map(k => h('option', { value: k, selected: k === w.kind }, k))),
     h('textarea', { rows: 2, 'aria-label': `${name} ${i + 1}`, 'data-key': `${at}${list}-${i}`, value: w.text, oninput: typed((d, v) => { d[list][i].text = v; }) }),
     h('button', { class: 'small', 'aria-label': `Remove ${name.toLowerCase()} ${i + 1}`, onclick: () => set(d => { d[list].splice(i, 1); }) }, 'Remove'))));
   const offer = offers[key], place = { position: q.position };
@@ -706,7 +757,9 @@ function Look() {
         modelPick('ref_model', 'When it has pictures to follow', 'The same one')),
       models.error && h('p', { class: 'bad' }, `The list of models could not be read. ${models.error}`),
       h('label', { class: 'field', style: { maxWidth: '200px' } }, 'Pictures to make each time',
-        h('input', { type: 'number', min: 1, max: 20, value: look.candidates, 'data-key': 'candidates', onchange: e => act('look', () => set({ candidates: Number(e.target.value) })) })))].filter(Boolean);
+        h('input', { type: 'number', min: 1, max: 20, value: look.candidates, 'data-key': 'candidates', onchange: e => act('look', () => set({ candidates: Number(e.target.value) })) })),
+      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: look.trim, 'data-key': 'trim', onchange: e => act('look', () => set({ trim: e.target.checked })) }), 'Trim white margins'),
+      h('p', { class: 'muted' }, 'Some models draw a picture on a sheet of white paper. This cuts the paper off on the page, and leaves the picture itself as it was. Turn it off if it cuts something you want.'))].filter(Boolean);
 }
 
 // The bench: one picture, its candidates, and everything that can be done to them

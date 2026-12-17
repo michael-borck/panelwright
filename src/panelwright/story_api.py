@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 import threading
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from . import helper, pictures
 from . import story as stories
 from .characters import FOLDERS, add_cast
 from .checks import ComicError
-from .direct import Spot, move_edge, move_words
+from .direct import Spot, add_words, change_words, move_edge
 from .edit import name_panels, rearrange, replace_file, set_panel, set_values
 from .model import Panel, Script
 from .presets import PRESETS, fits
@@ -90,6 +91,14 @@ class Place(Versioned):
     index: int
     what: str
     to: tuple[float, float] | None = None  # shares of the page
+    value: float | None = None
+    text: str = Field("", max_length=2000)
+
+
+class NewWords(Versioned):
+    page: int
+    list: str
+    to: tuple[float, float]
 
 
 class EdgeMove(Versioned):
@@ -347,8 +356,21 @@ def add_story(app: FastAPI, story: Story) -> None:
             before = path.read_text(encoding="utf-8")
             spot = Spot(ask.holder, ask.list, ask.index)
             script, style = load_script(path), project.style()
-            move_words(path, script, style, ask.page, spot, ask.what, ask.to, load_script)
+            change_words(
+                path, script, style, ask.page, spot, ask.what, ask.to, ask.value, ask.text,
+                load_script,
+            )  # fmt: skip
             return {"undo": before, "version": version(path.read_text(encoding="utf-8"))}
+
+    @app.post("/api/words")
+    def words(ask: NewWords) -> dict:
+        with story.editing:
+            path = story.script(ask.issue, ask.version)
+            before = path.read_text(encoding="utf-8")
+            script, style = load_script(path), project.style()
+            spot = add_words(path, script, style, ask.page, ask.list, ask.to, load_script)
+            now = version(path.read_text(encoding="utf-8"))
+            return {"undo": before, "version": now, "spot": asdict(spot)}
 
     @app.post("/api/edge")
     def edge(ask: EdgeMove) -> dict:

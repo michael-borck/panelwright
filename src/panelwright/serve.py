@@ -295,6 +295,7 @@ def create_app(project: Project) -> FastAPI:
             "model": own.get("model") or "",
             "ref_model": own.get("ref_model") or "",
             "candidates": own.get("candidates", 4),
+            "trim": own.get("trim", True),
             "arts": [
                 {"name": n, "about": a.about, "words": a.words, "negative": a.negative}
                 for n, a in ARTS.items()
@@ -370,7 +371,7 @@ def create_app(project: Project) -> FastAPI:
     @app.post("/api/look")
     async def set_look(request: Request) -> dict:
         data = await request.json()
-        known = {"art", "words", "negative", "model", "ref_model", "candidates"}
+        known = {"art", "words", "negative", "model", "ref_model", "candidates", "trim"}
         values = {k: v for k, v in data.items() if k in known}
         set_values(root / "style.yml", values, load_style)
         return {}

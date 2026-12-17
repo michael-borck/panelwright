@@ -19,6 +19,7 @@ from .layout import Placed, Rect, lay_out
 from .lettering import MM, ROUNDNESS, Box, set_words, text_width, use_font, wrap
 from .model import Page
 from .project import Style, builtin_font
+from .trim import trimmed
 
 rl_config.useA85 = 0  # keep pictures as plain bytes: a quarter smaller
 PLACEHOLDER, PLACEHOLDER_INK = "#e4e4e4", "#777777"
@@ -64,6 +65,8 @@ def _crop(path: Path, rect: Rect, focus: tuple[float, float], style: Style):
         raise ComicError(f"{path} could not be read as a picture ({e})") from None
     flat = Image.new("RGB", image.size, style.paper)
     flat.paste(image, mask=image.getchannel("A"))
+    if style.trim:
+        flat = trimmed(flat)
     scale = min(flat.width / rect.w, flat.height / rect.h)  # dots in a millimetre
     w, h = rect.w * scale, rect.h * scale
     left = max(0, min(focus[0] * flat.width - w / 2, flat.width - w))
@@ -214,6 +217,8 @@ def _draw_box(pen: Pen, box: Box, style: Style) -> None:
 
 def _balloon_shapes(box: Box) -> list[list[tuple[float, float]]]:
     r, (cx, cy) = box.rect, box.rect.at(0.5, 0.5)
+    if box.words.kind == "shout":
+        return [_burst(box), *_tail(box, 0)]
     thought = box.words.kind == "thought"
     puff = box.size / MM * 0.8 if thought else 0  # radius of a bump on a thought's edge
     edge = _rounded(cx, cy, r.w / 2 - puff, r.h / 2 - puff)
@@ -227,18 +232,41 @@ def _balloon_shapes(box: Box) -> list[list[tuple[float, float]]]:
                 shapes.append(_circle(*a, puff))
                 due += around / count
             walked += math.dist(a, b)
-    if not box.tip:
-        return shapes
-    length = math.dist((cx, cy), box.tip)
+    return [*shapes, *_tail(box, puff)]
+
+
+def _burst(box: Box) -> list[tuple[float, float]]:
+    """A jagged outline, whose points reach the edge of the box."""
+    r, (cx, cy) = box.rect, box.rect.at(0.5, 0.5)
+    deep = box.size / MM * 1.1
+    edge = _rounded(cx, cy, r.w / 2, r.h / 2)
+    steps = [math.dist(a, b) for a, b in zip(edge, edge[1:] + edge[:1], strict=True)]
+    count = 2 * max(8, round(sum(steps) / (deep * 2)))
+    points, walked = [], 0.0
+    for (x, y), step in zip(edge, steps, strict=True):
+        if walked >= len(points) * sum(steps) / count and len(points) < count:
+            if len(points) % 2:
+                far = math.dist((x, y), (cx, cy))
+                x, y = cx + (x - cx) * (1 - deep / far), cy + (y - cy) * (1 - deep / far)
+            points.append((x, y))
+        walked += step
+    return points
+
+
+def _tail(box: Box, puff: float) -> list[list[tuple[float, float]]]:
+    """What joins a balloon to its speaker: a point, or shrinking puffs from a thought."""
+    r, (cx, cy) = box.rect, box.rect.at(0.5, 0.5)
+    length = math.dist((cx, cy), box.tip) if box.tip else 0
     if length < 0.1:
-        return shapes
+        return []
+    shapes = []
     ux, uy = (box.tip[0] - cx) / length, (box.tip[1] - cy) / length
     # How far the balloon's edge is from its middle, in the tail's direction.
     out = ((abs(ux) / (r.w / 2)) ** ROUNDNESS + (abs(uy) / (r.h / 2)) ** ROUNDNESS) ** (
         -1 / ROUNDNESS
     )
     length = min(length, out + TAIL)
-    if thought:
+    if puff:
         # Three shrinking puffs between the balloon's edge and the thinker.
         for share, size in ((0.25, 0.6), (0.6, 0.42), (0.95, 0.28)):
             if length > out:

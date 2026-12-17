@@ -339,9 +339,12 @@ def _replace(page: dict, new: dict) -> None:
 # On the page itself
 
 
-def place_words(path: Path, page: int, changes: list[tuple[str, str, int, dict]], check) -> None:
-    """Set where words go: each change names the panel or group, the list, the index and `at` or
-    `tail`, as [across, down] or None to take it away."""
+def place_words(
+    path: Path, page: int, changes: list[tuple[str, str, int, dict | None]], check
+) -> None:
+    """Change words on the page: each change names the panel or group, the list, the index and what
+    to set. None takes a key away. The index of new words is the list's length, and None in place
+    of the keys removes the words."""
 
     def change(data: dict) -> None:
         for holder, key, index, values in changes:
@@ -349,15 +352,28 @@ def place_words(path: Path, page: int, changes: list[tuple[str, str, int, dict]]
                 panel = list(_groups(data["pages"][page - 1]))[int(holder[1:]) - 1]
             else:
                 panel = find(data, holder).panel
+            if values is None:
+                del panel[key][index]
+                if not panel[key]:
+                    del panel[key]
+                continue
+            if index == len(panel.get(key) or []):
+                if not panel.get(key):
+                    panel[key] = []
+                panel[key].append({})
             words = panel[key][index]
             if not isinstance(words, dict):
                 words = panel[key][index] = {"text": words}
-            for name, point in values.items():
-                if point is None:
+            for name, value in values.items():
+                if value is None:
                     words.pop(name, None)
-                else:
-                    words[name] = CommentedSeq(point)
+                elif isinstance(value, tuple):
+                    words[name] = CommentedSeq(value)
                     words[name].fa.set_flow_style()
+                elif name == "text":
+                    words[name] = DoubleQuotedScalarString(value)
+                else:
+                    words[name] = word(value) if isinstance(value, str) else value
 
     _edit(path, change, check)
 

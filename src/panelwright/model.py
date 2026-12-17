@@ -14,7 +14,8 @@ class Words:
     kind: str  # "caption" or one of BALLOONS
     style: str  # a name under `lettering` in style.yml
     at: str | tuple[float, float]  # an anchor, or the middle of the box
-    width: float | None = None  # the most of the panel's width it may take
+    width: float | None = None  # how much of the panel's width to take
+    size: float | None = None  # points, in place of its lettering style's
     tail: tuple[float, float] | None = None
     who: str | None = None
 

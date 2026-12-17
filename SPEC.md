@@ -14,7 +14,7 @@ The app, in the order a person meets it:
 
 1. **Story.** Type a story, paste one or open a file. A language model proposes pages, panels, scenes and words. The person edits them. The words they wrote are kept exactly, and the app shows any that changed.
 2. **Cast.** Describe the characters, and the things that must look the same each time. See candidates, pick one, then make the views from it.
-3. **Pages.** Choose a layout, drag the gutters, move captions and balloons and aim their tails, on the real page.
+3. **Pages.** Choose a layout, drag the gutters, move, reshape, rewrite, add and remove captions and balloons and aim their tails, on the real page.
 4. **Pictures.** Make candidates for a panel, pick one, or ask for one change to it. Pictures are made in a queue, so the person can carry on.
 5. **Book.** Read it, then save the PDFs.
 
@@ -54,7 +54,8 @@ Each of these was done by a person or a chat assistant, and the app has to do it
 | Her lamp, rag, slate and watch came out on the opposite sides to her sheet, and nobody noticed until the back view | Show the description as a checklist beside each candidate |
 | Near-identical panels work when the later ones are made from the first | An "ask for one change" button on a picture |
 | Swapping her mask in one go gave gas masks and brass helmets. Taking it off, putting her own face in, then adding a new mask worked | Let a change start from any candidate, copy from another picture, and be undone (`--change`, `--from`, `--ref`) |
-| The server ran out of memory when the prompt changed, then managed the same request | Ask once more, and say so |
+| The server ran out of memory when the prompt changed, then managed the same request | Have the server unload its models, ask once more, and say so. Unload them too before changing to another model |
+| Some pictures came on a sheet of white paper, at times with a frame drawn round them | `trim` cuts the paper and frame off on the page and leaves the picture file alone. Only a margin with a hard edge counts, so a pale sky stays. `trim: false` turns it off |
 | One model was better at paint and another at following instructions | Remember a model for each comic, and allow another for one panel |
 | Changing models on the server cost up to two minutes each time | Queue the work one model at a time |
 
@@ -136,8 +137,9 @@ balloons:
 | --- | --- |
 | `at` | `top`, `middle` or `bottom`, alone or with `-left` or `-right`; or `[across, down]` for the middle of the box, each from 0 to 1. Boxes at the same place stack in the order written |
 | `style` | A name under `lettering` in `style.yml`, which sets the font, size and colours |
-| `width` | The most of the panel's width it may take, from 0 to 1 |
-| `kind` | Balloons only: `speech`, `thought` or `whisper` |
+| `width` | How much of the panel's width to take, from 0 to 1. Narrower is taller. Without it, the best-looking shape is found |
+| `size` | The size of the letters in points, in place of the style's |
+| `kind` | Balloons only: `speech`, `thought`, `whisper` or `shout` |
 | `tail` | Balloons only: where the speaker's mouth is, as `[across, down]`. The tail points there and may stop short. Without it there is no tail |
 | `who` | Balloons only: a note of who speaks. It is not printed |
 
@@ -211,7 +213,7 @@ These are in the RetroVerse projects folder.
 - `county-seat/tools/make_extras.py`: the code that made an eight-page comic PDF of painted panels with captions.
 - `last-spur/COMICS.md` and `many-worlds/docs/comics.md`: plans for later comics.
 
-limn 0.5.0 or later is needed for reference images: `generate(prompt, settings, refs=[bytes, ...])`.
+limn 0.6.0 or later is needed, for reference images, `generate(prompt, settings, refs=[bytes, ...])`, and for `free_memory(settings)`, which unloads the models on a SwarmUI server.
 
 One trial on 2026-12-16 gave Qwen-Image-Edit the Wake Diver box painting and asked for the same diver standing on a boat. It took about a minute. The hair, black suit, harness and yellow hose carried over. The painted style did not: the result was flat colour with black outlines, although the prompt asked for airbrushed box art. Keeping the painted look is the thing to solve in step 3.
 

@@ -83,7 +83,7 @@ CAPTION = re.compile(r"^caption\s*:\s*(.+)$", re.IGNORECASE)
 SAID = re.compile(
     r"^((?:[A-Z][\w'’.-]*)(?: [A-Z0-9][\w'’.-]*){0,2})\s*(?:\(([^)]*)\))?\s*:\s*(.+)$"
 )
-KINDS = {"think": "thought", "thought": "thought", "whisper": "whisper"}
+KINDS = {"think": "thought", "thought": "thought", "whisper": "whisper", "shout": "shout"}
 
 
 def split(story: str) -> Plan:
@@ -254,7 +254,7 @@ def tidy(plan: Plan, project: Project) -> Plan:
             panel.balloons = [b for b in panel.balloons if b.text.strip()]
             for b in panel.balloons:
                 b.text, b.who = _unquoted(b.text), slug(b.who)
-                b.kind = b.kind if b.kind in ("speech", "thought", "whisper") else "speech"
+                b.kind = b.kind if b.kind in ("speech", "thought", "whisper", "shout") else "speech"
             panel.characters = _members(panel.characters, "character", project)
             panel.things = _members(panel.things, "thing", project)
             panel.scene = panel.scene.strip()

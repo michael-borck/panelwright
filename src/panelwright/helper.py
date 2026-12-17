@@ -360,7 +360,7 @@ project's cast. `look` is one of that character's looks, or "".
 - `cast` is for those the project does not have yet: characters who appear, and objects that matter \
 and appear more than once. Describe only what can be seen: age, build, hair, clothes, colours, \
 materials. Use what the story says and fill in the rest plainly. Names are one lower-case word.
-- `who` is the speaker's name from the cast. `kind` is speech, thought or whisper.
+- `who` is the speaker's name from the cast. `kind` is speech, thought, whisper or shout.
 
 `name` is a short name for the panel, such as "lamp" or "two-cups". `notes` lists, in plain words, \
 each thing you had to decide and anything in the story that contradicts itself.
@@ -430,7 +430,10 @@ PLAN = _object_of(
                     balloons=_list(
                         _object_of(
                             who=_text(),
-                            kind={"type": "string", "enum": ["speech", "thought", "whisper"]},
+                            kind={
+                                "type": "string",
+                                "enum": ["speech", "thought", "whisper", "shout"],
+                            },
                             text=_text(),
                         )
                     ),

@@ -14,7 +14,7 @@ ANCHORS = {
     for v, y in (("top", 0.0), ("middle", 0.5), ("bottom", 1.0))
     for h, x in (("left", 0.0), ("", 0.5), ("right", 1.0))
 }
-BALLOONS = ("speech", "thought", "whisper")
+BALLOONS = ("speech", "thought", "whisper", "shout")
 
 
 def load_script(path: Path) -> Script:
@@ -156,7 +156,7 @@ def _text(value, where: str, problems: Problems) -> str:
 
 def _caption(data, where: str, problems: Problems) -> Words:
     if isinstance(data, dict) and "text" in data:
-        data = problems.mapping(data, {"text", "style", "at", "width"}, where)
+        data = problems.mapping(data, {"text", "style", "at", "width", "size"}, where)
     else:
         data = {"text": data}
     return _words(data, "caption", "caption", "top-left", where, problems)
@@ -164,7 +164,7 @@ def _caption(data, where: str, problems: Problems) -> Words:
 
 def _balloon(data, where: str, problems: Problems) -> Words:
     if isinstance(data, dict) and "text" in data:
-        known = {"text", "style", "at", "width", "kind", "tail", "who"}
+        known = {"text", "style", "at", "width", "size", "kind", "tail", "who"}
         data = problems.mapping(data, known, where)
     else:
         data = {"text": data}
@@ -193,4 +193,7 @@ def _words(data: dict, kind: str, style: str, at: str, where: str, problems: Pro
         width = problems.number(width, f"{where}, width", 1.0)
         if width > 1:
             problems.add(where, "`width` is a share of the panel, so 1 is the most")
-    return Words(text, kind, str(data.get("style", style)), spot, width)
+    size = data.get("size")
+    if size is not None:
+        size = problems.number(size, f"{where}, size", 8.0)
+    return Words(text, kind, str(data.get("style", style)), spot, width, size)

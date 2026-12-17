@@ -417,3 +417,36 @@ def test_uploads_that_cannot_work_are_refused(comic, limn, kettle, tmp_path):
     both = run(comic, "thing", "kettle", "--upload", words, "--pick", 1)
     assert "one of" in both.output
     assert not (kettle / "candidates").exists()
+
+
+# Room on the server
+
+
+def test_the_last_model_is_unloaded_before_another_and_never_before_the_first(
+    comic, limn, monkeypatch
+):
+    freed = []
+    monkeypatch.setattr(pictures, "_loaded", None)
+    monkeypatch.setattr(pictures, "free_memory", lambda settings: freed.append(settings["model"]))
+    for model, count in (("a", 0), ("a", 0), ("b", 1), ("a", 2)):
+        good(run(comic, "character", "ann", "--look", "coat", "--model", model, "-c", 1))
+        assert len(freed) == count
+
+
+def test_memory_is_freed_before_asking_again(monkeypatch):
+    asked, freed, said = [], [], []
+
+    def generate(prompt, settings, refs=None):
+        asked.append(prompt)
+        if len(asked) == 1:
+            raise pictures.ProviderError("ComfyUI ran Out of Memory")
+        return ["picture"]
+
+    def free(settings):
+        freed.append(settings)
+        raise pictures.ProviderError("no memory to free")
+
+    monkeypatch.setattr(pictures, "generate", generate)
+    monkeypatch.setattr(pictures, "free_memory", free)
+    assert pictures._ask("x", {"provider": "gemini"}, None, said.append) == ["picture"]
+    assert len(asked) == 2 and len(freed) == 1 and "out of memory" in said[0]

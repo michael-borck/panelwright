@@ -15,6 +15,7 @@ from .layout import Edge, Placed, edges, lay_out
 from .lettering import GAP, Box, set_words
 from .model import Page, Panel, Script, Words
 from .project import Style
+from .script import BALLOONS
 
 Point = tuple[float, float]
 STILL = 0.05  # mm: less than this is not a move
@@ -68,6 +69,9 @@ def handles(page: Page, placed: list[Placed], style: Style) -> dict:
                 "list": spot.list,
                 "index": spot.index,
                 "text": box.words.text,
+                "kind": box.words.kind,
+                "size": box.size,
+                "sized": box.words.size is not None,
                 "placed": not isinstance(box.words.at, str),
                 "rect": [
                     box.rect.x / across,
@@ -106,12 +110,16 @@ def _share(value: float) -> float:
     return round(max(0.0, min(value, 1.0)), 3)
 
 
-def move_words(
+def change_words(
     path: Path, script: Script, style: Style, number: int, spot: Spot, what: str, to: Point | None,
-    check: Callable[[Path], object],
+    value: float | None, text: str, check: Callable[[Path], object],
 ) -> None:  # fmt: skip
-    """Put words somewhere (`move`), let them find their own place (`auto`), or aim or take away
-    a balloon's tail (`tail`, `no-tail`)."""
+    """Change words where they are on the page.
+
+    `move` puts them somewhere, and `auto` lets them find their own place. `tail` aims a balloon's
+    tail, and `no-tail` takes it away. `width` is a share of the page. `size` is in points, or
+    nothing for the lettering style's own. `kind` is the shape of a balloon. `text` and `remove`
+    are what they say."""
     page = _page(script, number)
     placed = lay_out(page, style.size, style.margin, style.gutter)
     holders, (before, _) = _holders(placed), _boxes(placed, style)
@@ -121,35 +129,106 @@ def move_words(
     if what in ("move", "tail") and to is None:
         raise ComicError("say where to")
     point = to and (to[0] * style.size[0], to[1] * style.size[1])
+    words, holder = box.words, holders[spot.holder]
+    balloon = spot.list == "balloons"
 
     def within(middle: Point, holder: str) -> Point:
         room = holders[holder].rect.inset(GAP)
         return _share((middle[0] - room.x) / room.w), _share((middle[1] - room.y) / room.h)
 
-    changes: dict[Spot, dict] = {}
+    mine: dict | None
     if what == "move":
-        box.words.at = within(point, spot.holder)
-        changes[spot] = {"at": box.words.at}
+        mine = {"at": within(point, spot.holder)}
     elif what == "auto":
-        box.words.at = "top-left" if spot.list == "captions" else "top-right"  # as in script.py
-        changes[spot] = {"at": None}
-    elif what == "tail" and spot.list == "balloons":
-        rect = holders[spot.holder].rect
-        tail = _share((point[0] - rect.x) / rect.w), _share((point[1] - rect.y) / rect.h)
-        changes[spot] = {"tail": tail}
-    elif what == "no-tail" and spot.list == "balloons":
-        changes[spot] = {"tail": None}
+        mine = {"at": None}
+    elif what == "tail" and balloon:
+        rect = holder.rect
+        mine = {
+            "tail": (_share((point[0] - rect.x) / rect.w), _share((point[1] - rect.y) / rect.h))
+        }
+    elif what == "no-tail" and balloon:
+        mine = {"tail": None}
+    elif what == "width" and value is not None:
+        mine = _widen(box, spot, value * style.size[0], placed, style)
+        mine["at"] = within(mine["at"], spot.holder)
+    elif what == "size":
+        if value is not None and not style.min_size <= value <= 72:
+            raise ComicError(f"a size from {style.min_size:g} to 72 points")
+        mine = {"size": value}
+    elif what == "kind" and balloon and text in BALLOONS:
+        mine = {"kind": None if text == "speech" else text}
+    elif what == "text" and text.strip():
+        mine = {"text": text.strip()}
+    elif what == "remove":
+        mine = None
+        holder.panel.words[:] = [w for w in holder.panel.words if w is not words]
     else:
-        raise ComicError(f"unknown change '{what}'")
+        raise ComicError(f"that cannot be done here ('{what}')")
+    for key, new in (mine or {}).items():
+        if new is None:  # as in script.py
+            new = {"at": "top-right" if balloon else "top-left", "kind": "speech"}.get(key)
+        setattr(words, key, new)
+
     # Words that share a corner make room for each other. Hold the others where the person sees
-    # them, or moving one would make another jump.
-    after, _ = _boxes(placed, style)
+    # them, or changing one would make another jump. The one removed goes last, as it renumbers.
+    held = [(spot, mine)] if mine is not None else []
+    after = {id(b.words): b for b in set_words(placed, style)[0]}
     for other, was in before.items():
-        now = after.get(other)
+        now = after.get(id(was.words))
         if other != spot and now:
             if abs(now.rect.x - was.rect.x) + abs(now.rect.y - was.rect.y) > STILL:
-                changes[other] = {"at": within(was.rect.at(0.5, 0.5), other.holder)}
-    place_words(path, number, [(s.holder, s.list, s.index, c) for s, c in changes.items()], check)
+                held.append((other, {"at": within(was.rect.at(0.5, 0.5), other.holder)}))
+    if mine is None:
+        held.append((spot, None))
+    place_words(path, number, [(s.holder, s.list, s.index, c) for s, c in held], check)
+
+
+def _widen(box: Box, spot: Spot, wide: float, placed: list[Placed], style: Style) -> dict:
+    """The width that comes nearest without making the letters smaller, with the top left corner
+    staying put. The place is the middle, in millimetres."""
+    words, room = box.words, _holders(placed)[spot.holder].rect.inset(GAP)
+    share = max(0.05, min(wide / room.w, 1.0))
+    while True:
+        words.width = round(share, 3)
+        now = _boxes(placed, style)[0].get(spot)
+        if (now and now.size >= box.size) or share >= 1:
+            break
+        share = min(share + 0.02, 1.0)
+    rect = now.rect if now else box.rect
+    return {
+        "width": words.width,
+        "at": (box.rect.x + rect.w / 2, box.rect.y + rect.h / 2),
+    }
+
+
+def add_words(
+    path: Path, script: Script, style: Style, number: int, kind: str, to: Point,
+    check: Callable[[Path], object],
+) -> Spot:  # fmt: skip
+    """A new caption or balloon, in the panel it was put on."""
+    page = _page(script, number)
+    placed = lay_out(page, style.size, style.margin, style.gutter)
+    x, y = to[0] * style.size[0], to[1] * style.size[1]
+    for item in placed:
+        r = item.rect
+        if not item.panel.rows and r.x <= x <= r.right and r.y <= y <= r.bottom:
+            break
+    else:
+        raise ComicError("put it on a panel")
+    if kind not in ("captions", "balloons"):
+        raise ComicError(f"unknown kind of words '{kind}'")
+    room, panel = r.inset(GAP), item.panel
+    new: dict = {"text": "New words"}
+    if kind == "balloons" and len(panel.characters) == 1:
+        new = {"who": panel.characters[0].name, **new}
+    new["at"] = _share((x - room.x) / room.w), _share((y - room.y) / room.h)
+    if kind == "balloons":
+        # Towards the middle of the panel, for the person to aim.
+        down = min((y - r.y + 22) / r.h, 0.95) if y < r.y + r.h / 2 else (y - r.y - 22) / r.h
+        new["tail"] = _share((x - r.x) / r.w), _share(down)
+    index = len([w for w in panel.words if (w.kind == "caption") is (kind == "captions")])
+    place_words(path, number, [(panel.position, kind, index, new)], check)
+    return Spot(panel.position, kind, index)
 
 
 def move_edge(

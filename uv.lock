@@ -713,7 +713,7 @@ wheels = [
 
 [[package]]
 name = "limn"
-version = "0.5.1"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pyyaml" },
@@ -722,9 +722,9 @@ dependencies = [
     { name = "typer", version = "0.29.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "typer", version = "0.29.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f5/d2/ba4680a6e8a5455d1c74a4ef7a76667a68fab5b496f17d8175b4766fc20f/limn-0.5.1.tar.gz", hash = "sha256:ab5fc429e96806a20ce094585639f392694b9a0a793de258e369f9721f3ab79e", size = 480368, upload-time = "2026-12-16T13:42:34.823Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3b/80/6abecc67f35107422521eb648fe2c4ecb11c3ea714fbb89eba924d3c3771/limn-0.6.0.tar.gz", hash = "sha256:2501608e4dea1be5eb8f8c1e6446116baafcf088685e57c8c69306d8a8b23eda", size = 481619, upload-time = "2026-12-17T00:46:36.896Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/ea/605cbbe6cc88176d2cd961a67ffaf7a1a9e998c17875ae70ed9d5ac55b6d/limn-0.5.1-py3-none-any.whl", hash = "sha256:05e9c8f80003cbf2f7125b0fc741d5576aec2b5fd3ea7dffdf3c3ded62b2d38d", size = 47895, upload-time = "2026-12-16T13:42:33.471Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/87/70b3eb8b69f5b74059908a2364375a2e63e47b57cd824ae97926ec41a8fe/limn-0.6.0-py3-none-any.whl", hash = "sha256:96d85549a982dbc1ffd1106370e7249d75f2b83bffac520d7b95d917b5ecaf1e", size = 48502, upload-time = "2026-12-17T00:46:35.363Z" },
 ]
 
 [[package]]
@@ -805,7 +805,7 @@ requires-dist = [
     { name = "anthropic", specifier = ">=2.0" },
     { name = "fastapi", specifier = ">=0.110" },
     { name = "httpx2", specifier = ">=2.0" },
-    { name = "limn", specifier = ">=0.5.0" },
+    { name = "limn", specifier = ">=0.6.0" },
     { name = "pillow", specifier = ">=10.0" },
     { name = "pypdfium2", specifier = ">=4.30" },
     { name = "pyyaml", specifier = ">=6.0" },

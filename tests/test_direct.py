@@ -36,10 +36,10 @@ def kettle(app):  # noqa: F811
                 url, json={"issue": "kettle", "version": self.look()["version"], **body}
             )
 
-        def place(self, number, text, what, to=None):
-            w = self.words(number, text)
+        def place(self, number, said, what, to=None, **more):
+            w = self.words(number, said)
             where = {k: w[k] for k in ("holder", "list", "index")}
-            return ok(self.post("/api/place", page=number, what=what, to=to, **where))
+            return ok(self.post("/api/place", page=number, what=what, to=to, **where, **more))
 
         def edge(self, number, n, to):
             edge = self.page(number)["edges"][n]
@@ -80,6 +80,50 @@ def test_a_tail_is_aimed_taken_away_and_put_back(kettle):
     where = {k: words[k] for k in ("holder", "list", "index")}
     reply = kettle.post("/api/place", page=1, what="tail", to=[0.5, 0.5], **where)
     assert reply.status_code == 400  # a caption has none
+
+
+def test_words_are_made_wider_and_narrower_from_their_left_side(kettle):
+    was = kettle.words(2, "Ten minutes")
+    kettle.place(2, "Ten minutes", "move", [0.5, 0.2])
+    left, top, wide, high = kettle.words(2, "Ten minutes")["rect"]
+    kettle.place(2, "Ten minutes", "width", value=0.45)
+    now = kettle.words(2, "Ten minutes")
+    assert now["rect"][0] == pytest.approx(left, abs=0.005)
+    assert now["rect"][1] == pytest.approx(top, abs=0.005)
+    assert now["rect"][2] > wide * 1.4 and now["rect"][3] < high
+    kettle.place(2, "Ten minutes", "width", value=0.01)  # too narrow for its longest word
+    now = kettle.words(2, "Ten minutes")
+    assert now["size"] == was["size"] and now["rect"][2] < wide
+
+
+def test_letters_and_shapes_change(kettle):
+    kettle.place(2, "Ten minutes", "size", value=12)
+    kettle.place(2, "Ten minutes", "kind", text="shout")
+    now = kettle.words(2, "Ten minutes")
+    assert (now["size"], now["sized"], now["kind"]) == (12, True, "shout")
+    kettle.place(2, "Ten minutes", "size")
+    kettle.place(2, "Ten minutes", "kind", text="speech")
+    assert kettle.words(2, "Ten minutes")["size"] == 8
+    assert "size:" not in kettle.path.read_text() and "kind: speech" not in kettle.path.read_text()
+
+
+def test_words_are_added_changed_and_removed(kettle):
+    first = kettle.look()["pages"][1]["words"]
+    made = ok(kettle.post("/api/words", page=2, list="balloons", to=[0.5, 0.3]))
+    assert made["spot"] == {"holder": "p02-01", "list": "balloons", "index": 1}
+    new = kettle.words(2, "New words")
+    assert middle(new) == pytest.approx((0.5, 0.3), abs=0.005) and new["tip"]
+    assert "who: keeper" in kettle.path.read_text()
+    kettle.place(2, "New words", "text", text="yes: no")
+    assert kettle.words(2, "yes: no")
+    kettle.place(2, "yes: no", "remove")
+    assert kettle.look()["pages"][1]["words"] == first
+    made = ok(kettle.post("/api/words", page=3, list="captions", to=[0.8, 0.5]))
+    assert made["spot"] == {"holder": "p03-03", "list": "captions", "index": 0}  # its first
+    kettle.place(3, "New words", "remove")
+    for to in ([0.01, 0.01], [0.5, 0.2]):
+        reply = kettle.post("/api/words", page=2, list="nonsense", to=to)
+        assert reply.status_code == 400
 
 
 def test_moving_one_leaves_the_others_where_they_are(kettle):
