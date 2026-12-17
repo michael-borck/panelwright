@@ -86,6 +86,29 @@ def test_single_pages_have_blanks(book):
         assert len(pdf) == 8 and not pdf[7].get_textpage().get_text_range().strip()
 
 
+@pytest.mark.parametrize("both", [True, False])
+def test_full_pages_leave_room_for_staples(book, both):
+    from panelwright.book import write_stapled_pdf
+
+    book.pages[0].name, book.pages[-1].name = "cover", "back"
+    out = io.BytesIO()
+    sheets = write_stapled_pdf(out, book.pages, book.style, "x", "a4", both)
+    with pypdfium2.PdfDocument(out.getvalue()) as pdf:
+        found = []
+        for page in pdf:
+            assert page.get_size() == pytest.approx((595.3, 841.9), abs=0.1)
+            said = page.get_textpage().get_text_range()
+            found.append(next((n for n in range(1, 8) if f"word{n}x" in said), 0))
+            # Nothing is drawn on the strip along the stapled edge.
+            strip = page.render(scale=1).to_pil().convert("L")
+            right = both and len(found) % 2 == 0
+            edge = (559, 0, 595, 842) if right else (0, 0, 36, 842)
+            assert strip.crop(edge).getextrema() == (255, 255)
+    # Seven pages: the blank goes before the back page, which is then on the outside.
+    assert found == ([1, 2, 3, 4, 5, 6, 0, 7] if both else [1, 2, 3, 4, 5, 6, 7])
+    assert sheets == (4 if both else 7)
+
+
 def test_the_printer_test_is_a_small_comic(book):
     def said(way, part):
         out = io.BytesIO()
@@ -118,7 +141,7 @@ def test_settings_are_kept_and_a_broken_file_is_ignored():
 def test_the_app_prints_as_the_test_found(app):  # noqa: F811
     (app.root / "map.png").write_bytes(png())
     first = ok(app.post("/api/book", json={"issue": "one"}))
-    names = ("reading", "pages", "booklet", "fronts", "backs")
+    names = ("reading", "pages", "booklet", "fronts", "backs", "full", "full_single")
     files = {k: app.get(first[k]) for k in names}
     assert all(f.headers["content-type"] == "application/pdf" for f in files.values())
     ok(app.post("/api/printing", json={"way": "manual", "turn": True, "tested": True}))

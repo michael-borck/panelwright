@@ -173,7 +173,11 @@ def book(
     typer.echo(f"To print one side, then the other: {files.fronts.name}, then {files.backs.name}")
     typer.echo(f"For a booklet program, with blank pages added: {files.pages.name}")
     typer.echo(
-        f"  {made.sheets} {made.sheet.upper()} sheet{'s' * (made.sheets != 1)}, landscape, at "
+        f"Full pages to staple on the left: {files.full.name} (both sides, flipped on the long "
+        f"edge) or {files.full_single.name}"
+    )
+    typer.echo(
+        f"  Booklet: {made.sheets} {made.sheet.upper()} sheet{'s' * (made.sheets != 1)}, landscape, at "
         f"actual size, {how}"
     )
     if made.trim:

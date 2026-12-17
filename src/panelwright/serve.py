@@ -576,8 +576,11 @@ def create_app(project: Project) -> FastAPI:
         return {
             **{
                 k: url(getattr(files, k))
-                for k in ("reading", "pages", "booklet", "fronts", "backs")
+                for k in ("reading", "pages", "booklet", "fronts", "backs", "full", "full_single")
             },
+            "full_sheets": files.full_sheets,
+            "full_paper": "Letter" if made.sheet == "letter" else "A4",
+            "length": len(pages),
             "sheets": made.sheets,
             "sheet": made.sheet.upper(),
             "trim": made.trim,

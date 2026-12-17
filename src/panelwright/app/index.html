@@ -1012,14 +1012,14 @@ function Book() {
     book && h('div', { class: 'stack' },
       h('div', { class: 'row' }, h('a', { class: 'button', href: book.reading, target: '_blank', rel: 'noopener' }, 'Open the PDF to read')),
       book.warnings.length > 0 && h('ul', { class: 'advice' }, book.warnings.map(w => h('li', {}, w))))),
-    h('div', { class: 'card' }, h('h2', {}, 'Print a booklet'), printing(all.length > 0))];
+    h('div', { class: 'card' }, h('h2', {}, 'Print it'), printing(all.length > 0))];
 }
 
 const pdf = (href, name, cls = 'button') => h('a', { class: cls, href, target: '_blank', rel: 'noopener' }, name);
 let trial = null;  // the printer test: what has been answered so far
 
 function printing(ready) {
-  const now = state.printing, manual = now.way === 'manual', app = ui.print === 'app';
+  const now = state.printing, manual = now.way === 'manual', app = ui.print === 'app', full = ui.print === 'full', fold = !app && !full;
   // The booklet is drawn to suit the printer, so a new answer means making it again.
   const set = values => act('printing', async () => { await call('POST', '/api/printing', values); if (book) book = await call('POST', '/api/book', { issue: state.issue.name }); });
   // What the test found holds for one way of printing only.
@@ -1031,9 +1031,11 @@ function printing(ready) {
   const finish = book?.trim ? 'Fold the stack, staple it on the fold, then trim to the corner marks.' : 'Fold the stack in half and staple it on the fold.';
   return h('div', { class: 'stack' },
     h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'How to print' },
-      pick(!app && manual, 'One side, then the other', 'You put the paper back in for the second side.', () => way('manual')),
-      pick(!app && !manual, 'Both sides at once', 'Your printer turns the paper over by itself.', () => way('duplex')),
-      pick(app, 'With a booklet program', 'Such as Create Booklet. It arranges the pages itself.', () => { trial = null; ui.print = 'app'; draw(); })),
+      pick(fold && manual, 'Booklet, one side at a time', 'Folds in the middle. You put the paper back in for the second side.', () => way('manual')),
+      pick(fold && !manual, 'Booklet, both sides at once', 'Folds in the middle. Your printer turns the paper over by itself.', () => way('duplex')),
+      pick(app, 'Booklet, with another program', 'Such as Create Booklet. It arranges the pages itself.', () => { trial = null; ui.print = 'app'; draw(); }),
+      pick(full, 'Full pages, stapled', 'One large page on each side. Staple the left edge. No test needed.', () => { trial = null; ui.print = 'full'; draw(); })),
+    full ? (book ? fullPages() : wait) :
     app ? (book ? h('div', { class: 'stack' }, h('div', {}, pdf(book.pages, 'Open the single pages')),
         h('p', { class: 'muted' }, `One page after another at their own size, ${book.blanks ? `with ${many(book.blanks, 'blank page')} added` : 'with no blanks needed'} so that the number divides by four and the last page is on the outside. Open it in your booklet program, and let that do the rest.`)) : wait)
     : [h('label', { class: 'row muted' }, 'Paper', h('select', { 'data-key': 'paper', onchange: e => set({ sheet: e.target.value }) },
@@ -1083,10 +1085,14 @@ function printerTest(manual, set) {
   const card = (image, words, onclick, on) => h('button', { class: 'shown', 'aria-pressed': on === undefined ? null : String(on), onclick }, image, h('span', {}, words));
   const stop = h('div', {}, h('button', { class: 'link', onclick: () => { trial = null; draw(); } }, 'Stop the test'));
   const turnOver = 'Hold it with TITLE PAGE the right way up, then turn it over from left to right, like a page in a book. What do you see?';
-  if (!manual) return h('div', { class: 'offer' }, h('h3', {}, 'Printer test'), h('ol', { class: 'steps' },
-    h('li', {}, pdf(open('all'), 'Open the test sheet'), ' and print it double-sided, at actual size. It is a small comic with empty panels. Any two-sided setting will do, as long as you use the same one for the book.'),
+  if (!manual) return h('div', { class: 'offer' }, h('h3', {}, 'Printer test'),
+    h('p', { class: 'muted' }, 'It prints a small comic with empty panels, on both sides of one sheet. Folded, it reads: title page, page 1, page 2, back page.'),
+    trial.same && h('p', { class: 'bad' }, 'Then it printed on one side only. Turn on “Double-sided” or “Two-sided” in the print window and print it again. If there is no such setting, choose “Booklet, one side at a time” above.'),
+    h('ol', { class: 'steps' },
+    h('li', {}, pdf(open('all'), 'Open the test: two pages, one sheet'), ' and print it double-sided, at actual size. Any two-sided setting will do, as long as you use the same one for the book.'),
     h('li', {}, turnOver, h('div', { class: 'shelf' },
-      card(cameOut(1, 2, false, 'Pages 1 and 2, the right way up'), 'The right way up', () => found(false)), card(cameOut(1, 2, true, 'Pages 1 and 2, upside down'), 'Upside down', () => found(true))))), stop);
+      card(cameOut(1, 2, false, 'Pages 1 and 2, the right way up'), 'The right way up', () => found(false)), card(cameOut(1, 2, true, 'Pages 1 and 2, upside down'), 'Upside down', () => found(true)),
+      card(cameOut('', '', false, 'Blank paper'), 'Nothing. It is blank', () => say({ same: true }))))), stop);
   return h('div', { class: 'offer' }, h('h3', {}, 'Printer test'),
     h('p', { class: 'muted' }, 'It prints a small comic with empty panels on one sheet of paper, in black lines only. The two sides are separate files, because you put the paper back in between. Folded, it reads: title page, page 1, page 2, back page.'),
     trial.same && h('p', { class: 'bad' }, `Both sides went on the same face. Start again with a clean sheet, and this time put it back with the ${{ up: 'printed side down', down: 'printed side up', unknown: 'other side up' }[trial.same]}.`),
@@ -1099,6 +1105,13 @@ function printerTest(manual, set) {
         card(cameOut(1, 2, false, 'Pages 1 and 2, the right way up'), 'The right way up', () => found(false)),
         card(cameOut(1, 2, true, 'Pages 1 and 2, upside down'), 'Upside down', () => found(true)),
         card(cameOut('', '', false, 'Blank paper'), 'Nothing. It is blank', () => say({ same: trial.load ? trial.load.split('-')[0] : 'unknown', load: null }))))), stop);
+}
+
+function fullPages() {
+  return h('div', { class: 'stack' },
+    h('p', {}, pdf(book.full, 'Open for both sides'), ` ${many(book.full_sheets, 'sheet')} of ${book.full_paper}. Print it double-sided, flipped on the long edge, which is the usual setting. If every second page is upside down, choose the short edge.`),
+    h('p', {}, pdf(book.full_single, 'Open for one side'), ` ${many(book.length, 'sheet')} of ${book.full_paper}. Any printer can do this, with nothing to turn over.`),
+    h('p', { class: 'muted' }, 'Print at “Actual size”, upright (portrait). Then put two or three staples down the left edge, where a strip is left clear for them.'));
 }
 
 /** Two numbered sheets, to see whether a stack goes through the printer in reverse. */

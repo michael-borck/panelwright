@@ -112,7 +112,7 @@ To fill a panel by hand, save a picture as `issues/01/panels/p01-03.png` (page 1
 
 ## Print
 
-"Make the book" on the Book tab, or `panelwright book`, makes five PDFs in the issue's `book` folder:
+"Make the book" on the Book tab, or `panelwright book`, makes these PDFs in the issue's `book` folder:
 
 | File | For |
 | --- | --- |
@@ -120,6 +120,7 @@ To fill a panel by hand, save a picture as `issues/01/panels/p01-03.png` (page 1
 | `<issue>-booklet.pdf` | A printer that prints both sides of the paper |
 | `<issue>-fronts.pdf`, then `<issue>-backs.pdf` | A printer that prints one side: print the fronts, put the paper back in, print the backs |
 | `<issue>-pages.pdf` | A booklet program, such as Create Booklet, that arranges single pages itself |
+| `<issue>-full.pdf` or `<issue>-full-one-sided.pdf` | Full A4 pages, stapled down the left edge. No folding, and no printer test |
 
 Two A5 pages fit an A4 sheet. Print at actual size, then fold and staple. A booklet's pages come in fours, and any blank ones go just inside the cover and the back.
 

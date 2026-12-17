@@ -22,6 +22,7 @@ SHEETS = {
     "a4": (297.0, 210.0),
     "a3": (420.0, 297.0),
 }
+STAPLES, EDGE = 14.0, 5.0  # mm. Room for staples, and the edge most printers cannot reach
 SLACK = 2.0  # mm. A sheet this close to the size of two pages needs no trimming
 
 
@@ -168,6 +169,36 @@ def write_booklet_pdf(
     return Booklet(name, len(order) // 2, len(order) * 2 - len(pages), trim)
 
 
+def write_stapled_pdf(
+    target, pages: list[ComposedPage], style: Style, title: str, sheet: str, both: bool
+) -> int:
+    """Each page as large as fits on an upright sheet, with room for staples on its left.
+
+    With `both`, for printing on both sides, the room is on the right of every second page, which
+    is the same edge of the paper. Returns how many sheets it takes."""
+    high, wide = SHEETS[sheet]
+    page_w, page_h = style.size
+    scale = min((wide - STAPLES - EDGE) / page_w, (high - 2 * EDGE) / page_h)
+    top = (high - page_h * scale) / 2
+    whole: list[ComposedPage | None] = list(pages)
+    if both and len(whole) % 2 and whole[-1].name == "back":
+        whole.insert(-1, None)  # so that the back page is on the outside
+    canvas = sheet_canvas(target, (wide, high), f"{title} (full pages)")
+    for n, page in enumerate(whole):
+        # In the middle of what the staples leave.
+        spare = (wide - STAPLES - EDGE - page_w * scale) / 2
+        left = spare + (EDGE if both and n % 2 else STAPLES)
+        if page:
+            canvas.saveState()
+            canvas.translate(left * MM, top * MM)
+            canvas.scale(scale, scale)
+            draw_page(Pen(canvas, page_h), page, style)
+            canvas.restoreState()
+        canvas.showPage()
+    canvas.save()
+    return -(-len(whole) // 2) if both else len(whole)
+
+
 @dataclass
 class Files:
     reading: Path
@@ -175,7 +206,10 @@ class Files:
     booklet: Path  # both sides of each sheet
     fronts: Path
     backs: Path
+    full: Path  # large pages to staple on the left, printed on both sides
+    full_single: Path  # the same, printed on one side
     made: Booklet
+    full_sheets: int
 
 
 def write_book(
@@ -185,15 +219,19 @@ def write_book(
     """Every way to read or print a comic."""
     choose_sheet(style.size, sheet)  # before anything is written
     folder.mkdir(exist_ok=True)
-    ends = ("", "-pages", "-booklet", "-fronts", "-backs")
+    ends = ("", "-pages", "-booklet", "-fronts", "-backs", "-full", "-full-one-sided")
     paths = [folder / f"{name}{end}.pdf" for end in ends]
     write_reading_pdf(str(paths[0]), pages, style, title)
     write_reading_pdf(str(paths[1]), for_folding(pages), style, title)
-    for path, part in zip(paths[2:], ("all", "fronts", "backs"), strict=True):
+    for path, part in zip(paths[2:5], ("all", "fronts", "backs"), strict=True):
         # Only the backs printed by hand can need another order.
         back = reverse and part == "backs"
         made = write_booklet_pdf(str(path), pages, style, title, sheet, part, turn, back)
-    return Files(*paths, made)
+    # Letter for those who fold letter. Nobody staples A3 by the side.
+    size = "letter" if made.sheet == "letter" else "a4"
+    full = write_stapled_pdf(str(paths[5]), pages, style, title, size, True)
+    write_stapled_pdf(str(paths[6]), pages, style, title, size, False)
+    return Files(*paths, made, full)
 
 
 def _marks(pen: Pen, r: Rect) -> None:

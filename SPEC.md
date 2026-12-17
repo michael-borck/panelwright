@@ -207,7 +207,7 @@ Choose the size before making pictures. Layouts are shares of the page, so chang
 | `panel` | Builds the prompt from style, character and scene, passes at most three references, makes several candidates, records the pick |
 | `check` | Suggests improvements to a script, such as scenes too short to draw. Plain rules, no model, changes nothing |
 | `page` | Lays out pages with borders, gutters, captions and balloons. Panels with no picture get a labelled placeholder |
-| `book` | Makes a reading PDF, and PDFs to print a booklet: both sides of each sheet, the fronts and the backs apart, and single pages with blanks for a booklet program. The backs follow the printer test made in the app |
+| `book` | Makes a reading PDF, and PDFs to print a booklet: both sides of each sheet, the fronts and the backs apart, and single pages with blanks for a booklet program, and full A4 pages to staple on the left. The backs follow the printer test made in the app |
 | `regenerate` | Makes a panel again from its saved settings |
 | `serve` | Opens the app on this computer |
 | `styles` | Lists the ready-made art styles and their words |
