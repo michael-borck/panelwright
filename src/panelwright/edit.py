@@ -19,6 +19,7 @@ from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 from .checks import ComicError
 from .model import Panel, Row
 from .presets import apply_preset, arrange, fits
+from .project import LETTERING
 
 
 def new_yaml() -> YAML:
@@ -134,6 +135,31 @@ def keep_covers(text: str, old: str) -> str:
     out = io.StringIO()
     kept.dump(new, out)
     return out.getvalue()
+
+
+def set_lettering(
+    path: Path, name: str, values: dict | None, check: Callable[[Path], object]
+) -> None:
+    """Change how one kind of words looks. None goes back to how Panelwright would draw them."""
+    if values is None and name not in LETTERING:
+        raise ComicError(f"the style '{name}' is your own, so there is nothing to go back to")
+
+    def change(data: dict) -> None:
+        if not data.get("lettering"):
+            data["lettering"] = CommentedMap()
+        styles = data["lettering"]
+        if values is None:
+            styles.pop(name, None)
+            if not styles:
+                del data["lettering"]
+            return
+        if not styles.get(name):
+            styles[name] = CommentedMap()
+            styles[name].fa.set_flow_style()
+        for key, value in values.items():
+            styles[name][key] = word(value) if isinstance(value, str) else value
+
+    _edit(path, change, check)
 
 
 def set_scene(path: Path, position: str, scene: str, check: Callable[[Path], object]) -> None:

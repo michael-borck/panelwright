@@ -28,6 +28,17 @@ FONTS = {
     "comic-neue-italic": "ComicNeue-Italic.ttf",
     "comic-neue-bold-italic": "ComicNeue-BoldItalic.ttf",
     "patrick-hand": "PatrickHand-Regular.ttf",
+    "bangers": "Bangers-Regular.ttf",
+}
+_WHITE = {"fill": "#111111", "colour": "#ffffff"}  # letters with a dark outline, to go on a picture
+# What each kind of words looks like until style.yml says otherwise. `fill` is the box behind
+# them, or the outline round them on a cover. Without a colour, the letters are the ink's.
+LETTERING = {
+    "title": {"font": "bangers", "size": 72, "caps": True, **_WHITE},
+    "tagline": {"font": "comic-neue-bold", "size": 13, **_WHITE},  # and the author
+    "caption": {"font": "comic-neue", "size": 8, "fill": "#fff7d6"},
+    "balloon": {"font": "comic-neue", "size": 8, "fill": "#ffffff"},
+    "back": {"font": "comic-neue", "size": 11, "fill": "#ffffff"},
 }
 
 
@@ -118,27 +129,15 @@ def load_style(path: Path) -> Style:
         return value
 
     ink = colour(data, "ink", "#111111", "ink")
-    defaults = {
-        "caption": {"font": "comic-neue", "size": 8, "fill": "#fff7d6"},
-        "balloon": {"font": "comic-neue", "size": 8, "fill": "#ffffff"},
-        # On a cover. `fill` is the outline round its letters.
-        "title": {
-            "font": "comic-neue-bold",
-            "size": 54,
-            "fill": "#111111",
-            "colour": "#ffffff",
-            "caps": True,
-        },
-    }
     given = data.get("lettering") or {}
     given = problems.mapping(given, set(given), "lettering")  # any name may be added here
     lettering = {}
-    for name in [*defaults, *(n for n in given if n not in defaults)]:
+    for name in [*LETTERING, *(n for n in given if n not in LETTERING)]:
         where = f"lettering, {name}"
         raw = problems.mapping(
             given.get(name) or {}, {"font", "size", "fill", "colour", "caps"}, where
         )
-        raw = {**defaults.get(name, defaults["caption"]), **raw}
+        raw = {**LETTERING.get(name, LETTERING["caption"]), **raw}
         lettering[name] = Lettering(
             font=_font(raw["font"], path.parent, where, problems),
             size=problems.number(raw["size"], f"{where}, size", 8),

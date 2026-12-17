@@ -20,17 +20,17 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from limn.providers import ProviderError
 from pydantic import BaseModel, Field
 
-from . import __version__, pictures
+from . import __version__, fonts, pictures
 from . import book as books
 from .advice import scene_advice, script_advice
 from .arts import ARTS
 from .characters import BASE, FOLDERS, Look, add_cast, load_look
 from .checks import ComicError, read_yaml
 from .direct import handles
-from .edit import replace_file, set_scene, set_values
+from .edit import replace_file, set_lettering, set_scene, set_values
 from .layout import Placed, lay_out
 from .matter import made_by_models
-from .project import Project, load_style
+from .project import FONTS, LETTERING, Project, load_style
 from .queue import Queue
 from .render import compose
 from .script import BACK, COVER, load_script
@@ -86,6 +86,22 @@ class Script(BaseModel):
     issue: str
     text: str
     version: str  # of the text it was edited from
+
+
+class Letters(BaseModel):
+    """How one kind of words looks. Only what is given changes, and nothing at all resets it."""
+
+    name: str
+    reset: bool = False
+    font: str | None = None
+    size: float | None = Field(None, gt=0, le=300)
+    fill: str | None = None
+    colour: str | None = None
+    caps: bool | None = None
+
+
+class FontName(BaseModel):
+    name: str
 
 
 class Issue(BaseModel):
@@ -213,6 +229,19 @@ def create_app(project: Project) -> FastAPI:
                     entry["error"] = str(e)
         return found
 
+    def letters(own: dict) -> list[dict]:
+        given = own.get("lettering")
+        given = given if isinstance(given, dict) else {}
+        plain = {"colour": own.get("ink", "#111111"), "caps": False}
+        found = []
+        for name in [*LETTERING, *(n for n in given if n not in LETTERING)]:
+            mine = given.get(name) if isinstance(given.get(name), dict) else {}
+            usual = {**plain, **LETTERING.get(name, LETTERING["caption"])}
+            shown = {**usual, **mine}
+            own_style = name not in LETTERING
+            found.append({**shown, "name": name, "changed": not own_style and shown != usual})
+        return found
+
     def issue_state(name: str) -> dict:
         folder = project.issue(name)
         path = folder / "script.yml"
@@ -302,6 +331,11 @@ def create_app(project: Project) -> FastAPI:
             "ref_model": own.get("ref_model") or "",
             "candidates": own.get("candidates", 4),
             "trim": own.get("trim", True),
+            "lettering": letters(own),
+            "fonts": sorted(
+                p.relative_to(root).as_posix() for p in (root / fonts.FOLDER).glob("[!.]*.ttf")
+            ),
+            "built_in": list(FONTS),
             "arts": [
                 {"name": n, "about": a.about, "words": a.words, "negative": a.negative}
                 for n, a in ARTS.items()
@@ -381,6 +415,31 @@ def create_app(project: Project) -> FastAPI:
         values = {k: v for k, v in data.items() if k in known}
         set_values(root / "style.yml", values, load_style)
         return {}
+
+    @app.post("/api/lettering")
+    def set_letters(new: Letters) -> dict:
+        values = new.model_dump(exclude={"name", "reset"}, exclude_none=True)
+        with story.editing:
+            path = root / "style.yml"
+            set_lettering(path, new.name, None if new.reset else values, load_style)
+        return {}
+
+    @app.get("/api/fonts")
+    def list_fonts() -> list[dict]:
+        """Those on this computer, which the person's own browser can show by name."""
+        return [
+            {"name": f.name, "family": f.family, "bold": f.bold, "italic": f.italic}
+            for f in fonts.installed().values()
+        ]
+
+    @app.post("/api/font/installed")
+    def take_font(ask: FontName) -> dict:
+        return {"font": fonts.keep_font(root, ask.name, fonts.read_installed(ask.name))}
+
+    @app.post("/api/font")
+    async def add_font(request: Request, name: str) -> dict:
+        data = await _body(request, fonts.MOST, "that font is too big")
+        return {"font": fonts.keep_font(root, name, data)}
 
     @app.post("/api/cast")
     def new_cast(new: Describe) -> dict:
@@ -474,11 +533,8 @@ def create_app(project: Project) -> FastAPI:
         issue: str | None = None,
     ) -> dict:
         place = find(Slot(kind=kind, name=name, look=look, view=view, issue=issue))
-        data = bytearray()
-        async for piece in request.stream():
-            data += piece
-            if len(data) > MOST_UPLOAD:
-                raise ComicError("that picture is too big. Save it smaller and try again")
+        big = "that picture is too big. Save it smaller and try again"
+        data = await _body(request, MOST_UPLOAD, big)
         most = pictures.OWN_REF if place.look else pictures.OWN_PANEL
         number = pictures.add_own(place.folder, io.BytesIO(data), most)
         pictures.choose(place.folder, number, place.target)
@@ -509,6 +565,15 @@ def create_app(project: Project) -> FastAPI:
 
     add_story(app, story)
     return app
+
+
+async def _body(request: Request, most: int, too_big: str) -> bytes:
+    data = bytearray()
+    async for piece in request.stream():
+        data += piece
+        if len(data) > most:
+            raise ComicError(too_big)
+    return bytes(data)
 
 
 def _inside(root: Path, path: str) -> Path:

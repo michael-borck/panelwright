@@ -60,6 +60,10 @@ The Story tab splits a story in one of two ways. You see the result before it be
 
 Under "Cover and back" on the Story tab, give the comic a title, a tagline and an author, and add a cover, a back page or both. A cover is one picture that fills the page, with those words over it. The back page has room for a few words about the story, credits and thanks, and how AI was used, on a see-through box. A button drafts the AI note from the records kept beside the pictures. It knows which models made them and nothing about how the story was written, so add that yourself.
 
+### Lettering
+
+On the Look tab, each kind of words has its own font, size, colours and capitals: the title, the tagline and author, captions, balloons and the back page. The fonts that come with Panelwright are Bangers, for titles, Comic Neue and Patrick Hand. "More fonts" opens a font file or lists the fonts on your computer. Only TrueType fonts work. The one you choose is copied into the comic's `fonts` folder, so check that its licence allows that before you share the folder.
+
 ### AI help
 
 Off by default, and nothing is sent while it is off. There are three levels: `tutor` answers questions about your comic, `suggest` also proposes a scene for a panel, and `write` also splits a story.
@@ -120,4 +124,4 @@ The games the comics are for are at [2600.retroverse.studio](https://2600.retrov
 
 ## Licence
 
-MIT. See [`LICENSE`](LICENSE). The fonts in `src/panelwright/fonts/` are Comic Neue and Patrick Hand, each under the SIL Open Font License kept beside them.
+MIT. See [`LICENSE`](LICENSE). The fonts in `src/panelwright/fonts/` are Bangers, Comic Neue and Patrick Hand, each under the SIL Open Font License kept beside them.

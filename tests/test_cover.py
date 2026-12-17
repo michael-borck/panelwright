@@ -65,6 +65,18 @@ def test_a_cover_fills_the_page_and_its_words_fit(comic, path):  # noqa: F811
     assert "more words" in compose(script.back, style, comic, path.parent).warnings[-1]
 
 
+def test_a_title_shrinks_a_little_before_it_takes_another_line(comic, path):  # noqa: F811
+    set_cover(path, "cover", {}, load_script)
+    style = load_style(comic / "style.yml")
+    found = []
+    for title in ("Tide", "The Tide Comes Back", "The Night the Tide Did Not Come Back at All"):
+        set_cover(path, "", {"title": title}, load_script)
+        line = compose(load_script(path).cover, style, comic, path.parent).blocks[0].parts[0]
+        found.append((len(line.lines), line.size))
+    assert found[0] == (1, 72) and found[1][0] == 1 and found[1][1] < 72
+    assert found[2][0] > 1
+
+
 def test_only_a_cover_asks_for_room_for_the_title(comic, path, limn):  # noqa: F811
     path.write_text(STORY + "cover: {scene: a gull}\nback: {scene: a shell}\n")
     asked = {}

@@ -163,7 +163,7 @@ back:
   scene: "..."           # may be left out, for words on plain paper
 ```
 
-Both are optional and stand outside the story, whose pages are still numbered from 1. Their one picture fills the page and is called `cover` or `back`, so `panel cover` makes it. The title's letters come from `title` under `lettering` in `style.yml`, where `fill` is the outline. Titles are printed by Panelwright, and the request for a cover's picture asks only for open background where the title goes.
+Both are optional and stand outside the story, whose pages are still numbered from 1. Their one picture fills the page and is called `cover` or `back`, so `panel cover` makes it. Their letters come from `title`, `tagline` (also the author) and `back` under `lettering` in `style.yml`. For the first two, `fill` is the outline. A title shrinks to fit. Titles are printed by Panelwright, and the request for a cover's picture asks only for open background where the title goes.
 
 A folded booklet's blank pages go inside the cover and the back, as in a shop's comics. `book` says so when AI made pictures and the back page does not mention it. A new split of the story keeps both pages.
 

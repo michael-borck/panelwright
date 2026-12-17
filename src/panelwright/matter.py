@@ -11,12 +11,13 @@ from reportlab.pdfbase import pdfmetrics
 from .layout import Rect
 from .lettering import MM, text_width, use_font, wrap
 from .model import Matter, Script
-from .project import Style, builtin_font
+from .project import Lettering, Style, builtin_font
 
 EDGE = 10.0  # mm from the words to the edge of the page
 PAD = 5.0  # mm inside the box on the back page
 LEADING, TIGHT = 1.25, 1.0  # of ordinary lines, and of a title's
 MOST_LINES = 3  # in a title
+SHRINK = 0.6  # of its size: smaller than this, and a title takes another line instead
 
 
 @dataclass
@@ -28,6 +29,7 @@ class Line:
     size: float
     leading: float
     gap: float  # mm above it
+    look: Lettering  # for its colours
 
     @property
     def high(self) -> float:
@@ -48,48 +50,70 @@ def set_matter(matter: Matter, style: Style) -> tuple[list[Block], list[str]]:
 
 
 def _cover(matter: Matter, style: Style) -> tuple[list[Block], list[str]]:
-    look, wide = style.lettering["title"], style.size[0] - 2 * EDGE
-    font, small = use_font(look.font), use_font(builtin_font("comic-neue-bold"))
+    look, line = style.lettering["title"], style.lettering["tagline"]
+    font, small = use_font(look.font), use_font(line.font)
+    wide = style.size[0] - 2 * EDGE
     top, warnings = [], []
     if matter.title:
         shown = matter.title.upper() if look.caps else matter.title
         warnings += _missing("the title", shown, font)
-        size = look.size
-        while size > style.min_size:
-            lines = wrap(shown, font, size, wide)
-            if len(lines) <= MOST_LINES and all(text_width(t, font, size) <= wide for t in lines):
-                break
-            size -= 1
-        top.append(Line(lines, font, size, TIGHT, 0))
+        lines, size = _fit_title(shown, font, look.size, wide, style.min_size)
+        top.append(Line(lines, font, size, TIGHT, 0, look))
     if matter.tagline:
-        warnings += _missing("the tagline", matter.tagline, small)
-        top.append(Line(wrap(matter.tagline, small, 13, wide), small, 13, LEADING, 2))
+        top.append(_small("the tagline", matter.tagline, line, small, wide, 2, warnings))
     blocks = [_block(top, matter.at, style, wide)] if top else []
     if matter.author:
-        warnings += _missing("the author", matter.author, small)
         # At the far end from the title, as on most covers.
         end = "top" if matter.at == "bottom" else "bottom"
-        line = Line(wrap(matter.author, small, 13, wide), small, 13, LEADING, 0)
-        blocks.append(_block([line], end, style, wide))
+        author = _small("the author", matter.author, line, small, wide, 0, warnings)
+        blocks.append(_block([author], end, style, wide))
     return blocks, warnings
 
 
+def _fit_title(
+    text: str, font: str, size: float, wide: float, least: float
+) -> tuple[list[str], float]:
+    """On one line if it need not shrink much for that, or else on two, or else on more."""
+    for most in range(1, MOST_LINES + 1):
+        now, enough = size, least if most == MOST_LINES else size * SHRINK
+        while now >= enough:
+            lines = wrap(text, font, now, wide)
+            if len(lines) <= most and all(text_width(t, font, now) <= wide for t in lines):
+                return lines, now
+            now -= 1
+    return wrap(text, font, least, wide), least
+
+
+def _small(
+    where: str, text: str, look: Lettering, font: str, wide: float, gap: float, warnings: list[str]
+) -> Line:
+    shown = text.upper() if look.caps else text
+    warnings += _missing(where, shown, font)
+    return Line(wrap(shown, font, look.size, wide), font, look.size, LEADING, gap, look)
+
+
 def _back(matter: Matter, style: Style) -> tuple[list[Block], list[str]]:
-    plain, bold = use_font(builtin_font("comic-neue")), use_font(builtin_font("comic-neue-bold"))
+    look = style.lettering["back"]
+    plain = bold = use_font(look.font)
+    if look.font == builtin_font("comic-neue"):
+        bold = use_font(builtin_font("comic-neue-bold"))
+    size, small = look.size, look.size * 0.82
     wide = style.size[0] - 2 * EDGE
-    said = [(matter.text, plain, 11, 0.0)] if matter.text else []
+    said = [(matter.text, plain, size, 0.0)] if matter.text else []
     if matter.credits:
-        said += [("Credits", bold, 9, 4.0), ("\n".join(matter.credits), plain, 9, 0.5)]
+        said += [("Credits", bold, small, 4.0), ("\n".join(matter.credits), plain, small, 0.5)]
     if matter.ai:
-        said += [("How AI was used", bold, 9, 4.0), (matter.ai, plain, 9, 0.5)]
+        said += [("How AI was used", bold, small, 4.0), (matter.ai, plain, small, 0.5)]
     if not said:
         return [], []
+    if look.caps:
+        said = [(text.upper(), *rest) for text, *rest in said]
     warnings = [w for text, font, *_ in said for w in _missing("the back page", text, font)]
     most = style.size[1] - 2 * EDGE
     for less in (0, 1, 2, 3):
         parts = [
             Line(wrap(text, font, max(size - less, style.min_size), wide - 2 * PAD), font,
-                 max(size - less, style.min_size), LEADING, gap if i else 0)
+                 max(size - less, style.min_size), LEADING, gap if i else 0, look)
             for i, (text, font, size, gap) in enumerate(said)
         ]  # fmt: skip
         block = _block(parts, matter.at, style, wide, PAD)

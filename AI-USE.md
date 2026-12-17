@@ -16,7 +16,7 @@ I had the idea, chose the name, and decided what the tool is for: building comic
 
 The comics that came with Atari's own cartridges are the model for this project. They were written and drawn by people.
 
-The lettering fonts are Comic Neue, by the Comic Neue Project Authors, and Patrick Hand, by Patrick Wagesreiter.
+The lettering fonts are Bangers, by the Bangers Project Authors, Comic Neue, by the Comic Neue Project Authors, and Patrick Hand, by Patrick Wagesreiter.
 
 ## How the work is checked
 

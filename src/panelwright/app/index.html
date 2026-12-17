@@ -93,6 +93,9 @@ aside { position: sticky; top: 16px; align-self: start; display: grid; gap: 12px
 .sheet .side { width: 12px; height: 22px; margin: -11px 0 0 -6px; border-radius: 4px; background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 4px #0006; cursor: ew-resize; }
 .small[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .sheet.adding button { cursor: crosshair; } .sheet.adding button:hover { outline-style: dashed; }
+.letters + .letters { border-top: 1px solid var(--border); padding-top: 12px; }
+.fonts { max-height: 260px; overflow-y: auto; display: grid; } .fonts button { text-align: left; border: 0; background: none; font-size: 18px; padding: 6px 8px; } .fonts button:hover { background: var(--surface-2); }
+input[type=color] { width: 40px; height: 32px; padding: 2px; }
 .sheet .moving { z-index: 2; opacity: .85; box-shadow: 0 2px 12px #0006; }
 .job { display: flex; gap: 10px; align-items: baseline; font-size: 14px; }
 .job span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -262,7 +265,7 @@ function side() {
   if (!pages.length) return [h('div', { class: 'card' }, h('p', { class: 'muted' }, state.issue?.error ? 'The page appears here once the script can be read. See the Story tab.' : 'No pages yet.'))];
   if (!pages.some(p => p.number === ui.page)) ui.page = 1;
   const page = pages.find(p => p.number === ui.page);
-  const stamp = JSON.stringify([state.issue.version, state.look.trim, page.panels.map(p => p.chosen)]);
+  const stamp = JSON.stringify([state.issue.version, state.look.trim, state.look.lettering, page.panels.map(p => p.chosen)]);
   let hash = 0; for (const c of stamp) hash = (hash * 31 + c.charCodeAt(0)) | 0;
   const at = pages.indexOf(page), go = n => { ui.page = pages[n].number; adding = null; draw(); };
   const made = pages.flatMap(p => p.panels), full = made.filter(p => p.chosen || p.given).length;
@@ -795,6 +798,7 @@ function Look() {
       field('words', look.words || ready.words, { label: 'Every prompt starts with', rows: 4, save: words => set({ words: words === ready.words ? null : words }) }),
       field('negative', look.negative || ready.negative, { label: 'What to avoid', rows: 3, save: negative => set({ negative: negative === ready.negative ? null : negative }) }),
       custom && look.art && h('div', {}, h('button', { class: 'small', onclick: () => choose(look.art) }, `Go back to the ${look.art} words`))),
+    letteringCard(look),
     h('div', { class: 'card' }, h('h2', {}, 'Models'),
       h('p', { class: 'muted' }, 'One model can be better at inventing a picture, and another at following pictures it is shown.'),
       h('div', { class: 'row' },
@@ -805,6 +809,53 @@ function Look() {
         h('input', { type: 'number', min: 1, max: 20, value: look.candidates, 'data-key': 'candidates', onchange: e => act('look', () => set({ candidates: Number(e.target.value) })) })),
       h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: look.trim, 'data-key': 'trim', onchange: e => act('look', () => set({ trim: e.target.checked })) }), 'Trim white margins'),
       h('p', { class: 'muted' }, 'Some models draw a picture on a sheet of white paper. This cuts the paper off on the page, and leaves the picture itself as it was. Turn it off if it cuts something you want.'))].filter(Boolean);
+}
+
+// Lettering
+
+const LETTERS = { title: 'Title', tagline: 'Tagline and author', caption: 'Captions', balloon: 'Balloons', back: 'Back page' };
+const FONTS = { 'comic-neue': 'Comic Neue', 'comic-neue-bold': 'Comic Neue Bold', 'comic-neue-italic': 'Comic Neue Italic', 'comic-neue-bold-italic': 'Comic Neue Bold Italic', 'patrick-hand': 'Patrick Hand', bangers: 'Bangers' };
+const fontName = f => FONTS[f] || f.split('/').pop().replace(/\.ttf$/i, '').replaceAll('-', ' ');
+let installed = null, fontFor = null;  // the fonts on this computer, and the words one is being chosen for
+
+function letteringCard(look) {
+  if (look.error) return null;
+  const set = (name, values) => act('lettering', () => call('POST', '/api/lettering', { name, ...values }));
+  const own = [...new Set([...look.fonts, ...look.lettering.map(l => l.font).filter(f => !FONTS[f])])];
+  const option = (f, now) => h('option', { value: f, selected: f === now }, fontName(f));
+  const more = async name => {
+    fontFor = name; draw();
+    if (!installed) { try { installed = await call('GET', '/api/fonts'); } catch (e) { toast(e.message); } draw(); }
+    document.querySelector('[data-key="font-find"]')?.focus();
+  };
+  return h('div', { class: 'card' }, h('h2', {}, 'Lettering'),
+    h('p', { class: 'muted' }, 'Each choice shows on the page at once. One caption or balloon can still have its own size: click it on the page.'),
+    look.lettering.map(l => h('div', { class: 'stack letters' },
+      h('div', { class: 'row' }, h('strong', { class: 'grow' }, LETTERS[l.name] || l.name), l.changed && h('button', { class: 'small', onclick: () => set(l.name, { reset: true }) }, 'Back to usual')),
+      h('div', { class: 'row' },
+        h('select', { class: 'grow', 'aria-label': `Font for ${LETTERS[l.name] || l.name}`, 'data-key': `font-${l.name}`, onchange: e => e.target.value === '+' ? more(l.name) : set(l.name, { font: e.target.value }) },
+          h('optgroup', { label: 'Built in' }, look.built_in.map(f => option(f, l.font))),
+          own.length > 0 && h('optgroup', { label: 'In this comic' }, own.map(f => option(f, l.font))),
+          h('option', { value: '+' }, 'More fonts…')),
+        h('label', { class: 'row muted' }, h('input', { type: 'number', min: 4, max: 200, step: 0.5, style: { width: '80px' }, value: l.size, 'data-key': `size-${l.name}`, onchange: e => Number(e.target.value) > 0 && set(l.name, { size: Number(e.target.value) }) }), 'pt'),
+        h('label', { class: 'row muted' }, h('input', { type: 'color', value: l.colour, 'data-key': `colour-${l.name}`, onchange: e => set(l.name, { colour: e.target.value }) }), 'Letters'),
+        h('label', { class: 'row muted' }, h('input', { type: 'color', value: l.fill, 'data-key': `fill-${l.name}`, onchange: e => set(l.name, { fill: e.target.value }) }), ['title', 'tagline'].includes(l.name) ? 'Outline' : 'Behind'),
+        h('label', { class: 'row muted' }, h('input', { type: 'checkbox', checked: l.caps, 'data-key': `caps-${l.name}`, onchange: e => set(l.name, { caps: e.target.checked }) }), 'Capitals')),
+      fontFor === l.name && fontPicker(l, set))));
+}
+
+function fontPicker(l, set) {
+  const use = async get => { if (await act('font', async () => { const { font } = await get(); await call('POST', '/api/lettering', { name: l.name, font }); fontFor = null; })) draw(); };
+  const file = h('input', { type: 'file', accept: '.ttf', style: { display: 'none' }, onchange: e => { const own = e.target.files[0]; if (own) use(() => call('POST', `/api/font?name=${encodeURIComponent(own.name)}`, own)); } });
+  const wanted = (drafts.fontFind || '').trim().toLowerCase(), shown = (installed || []).filter(f => f.name.toLowerCase().includes(wanted));
+  return h('div', { class: 'offer' },
+    h('div', { class: 'row' }, h('strong', { class: 'grow' }, `A font for ${(LETTERS[l.name] || l.name).toLowerCase()}`), h('button', { class: 'small', onclick: () => file.click() }, 'Open a font file'), file,
+      h('button', { class: 'small', onclick: () => { fontFor = null; draw(); } }, 'Close')),
+    h('input', { 'data-key': 'font-find', 'aria-label': 'Find a font on this computer', placeholder: 'Find a font on this computer', value: drafts.fontFind || '', oninput: e => { drafts.fontFind = e.target.value; draw(); } }),
+    h('div', { class: 'fonts', 'data-scroll': 'fonts' }, !installed ? h('p', { class: 'muted' }, 'Looking…') : !shown.length ? h('p', { class: 'muted' }, 'None with that name.')
+      : shown.map(f => h('button', { disabled: busy.has('font'), title: f.name, onclick: () => use(() => call('POST', '/api/font/installed', { name: f.name })) },
+        h('span', { style: { fontFamily: `"${f.family}"`, fontWeight: f.bold ? 700 : 400, fontStyle: f.italic ? 'italic' : 'normal' } }, f.name)))),
+    h('p', { class: 'muted' }, 'The font you choose is copied into this comic\'s “fonts” folder, so the comic looks the same on another computer. Before you share that folder, check that the font\'s licence allows it. Only TrueType fonts (.ttf) work, so some on your computer are not listed.'));
 }
 
 // The bench: one picture, its candidates, and everything that can be done to them
@@ -961,7 +1012,7 @@ function Book() {
       book.warnings.length > 0 && h('ul', { class: 'advice' }, book.warnings.map(w => h('li', {}, w)))));
 }
 
-addEventListener('beforeunload', e => { if (Object.keys(drafts).some(k => drafts[k] && !k.startsWith('copy-') && k !== 'newName')) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (Object.keys(drafts).some(k => drafts[k] && !k.startsWith('copy-') && k !== 'newName' && k !== 'fontFind')) e.preventDefault(); });
 refresh();
 call('GET', '/api/models').then(m => { models = m; draw(); }).catch(() => {});
 </script>

@@ -169,7 +169,7 @@ def draw_page(pen: Pen, page: ComposedPage, style: Style) -> None:
     for box in page.boxes:
         _draw_box(pen, box, style)
     for block in page.blocks:
-        _draw_block(pen, block, style)
+        _draw_block(pen, block)
     if style.page_numbers and style.margin >= 5 and not page.matter:
         font = use_font(builtin_font("comic-neue"))
         pen.text(
@@ -178,11 +178,11 @@ def draw_page(pen: Pen, page: ComposedPage, style: Style) -> None:
     pen.c.restoreState()
 
 
-def _draw_block(pen: Pen, block: Block, style: Style) -> None:
-    r, look = block.rect, style.lettering["title"]
+def _draw_block(pen: Pen, block: Block) -> None:
+    r = block.rect
     if block.boxed:
         pen.c.saveState()
-        pen.c.setFillColor(HexColor(style.paper))
+        pen.c.setFillColor(HexColor(block.parts[0].look.fill))
         pen.c.setFillAlpha(0.84)
         x, y = pen.xy(r.x, r.bottom)
         pen.c.roundRect(x, y, r.w * MM, r.h * MM, 3 * MM, fill=1, stroke=0)
@@ -190,9 +190,9 @@ def _draw_block(pen: Pen, block: Block, style: Style) -> None:
     y = r.y + (PAD if block.boxed else 0)
     for part in block.parts:
         y += part.gap
-        centre = r.x + r.w / 2, y + part.high / 2
+        centre, look = (r.x + r.w / 2, y + part.high / 2), part.look
         if block.boxed:
-            pen.text(part.lines, centre, part.font, part.size, style.ink, LEADING, left=r.x + PAD)
+            pen.text(part.lines, centre, part.font, part.size, look.colour, LEADING, left=r.x + PAD)
         else:
             pen.text(
                 part.lines,
