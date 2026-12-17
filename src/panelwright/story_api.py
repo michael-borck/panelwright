@@ -251,7 +251,7 @@ def add_story(app: FastAPI, story: Story) -> None:
             cast = stories.cast_list(project)
             plan = helper.split_story(story.settings, text, cast, ask.pages)
         else:
-            plan = stories.split(text)
+            plan = stories.spot_cast(stories.split(text), project)
         story.plans[folder.name] = (stories.tidy(plan, project), text, ask.how)
         return {}
 

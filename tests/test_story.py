@@ -13,7 +13,7 @@ from panelwright import helper
 from panelwright.checks import ComicError
 from panelwright.project import Project
 from panelwright.script import load_script
-from panelwright.story import is_theirs, left_out, shown, split, tidy, to_script
+from panelwright.story import is_theirs, left_out, shown, split, spot_cast, tidy, to_script
 
 STORY = """# The Lamp
 
@@ -448,3 +448,13 @@ def test_anthropic_is_asked_in_its_own_way(monkeypatch):
     status[0] = 401
     with pytest.raises(ComicError, match="did not accept the key"):
         helper.ask(settings, "sys", "user")
+
+
+def test_a_plain_split_puts_those_it_names_in_the_panel(comic):  # noqa: F811
+    text = (
+        "Page 1\n\n(Sam kneels.)\nSaturday.\n\n(Close view of Sam's hands.)\nOh.\n\n"
+        "(The same floor, with ANN.)\n\n(Sam stands.)\nSam: Perfect."
+    )
+    plan = spot_cast(split(text), Project(comic))
+    who = [[m.name for m in p.characters] for page in plan.pages for p in page.panels]
+    assert who == [["sam"], ["sam"], ["ann"], ["sam"]]

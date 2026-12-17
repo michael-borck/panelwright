@@ -274,6 +274,26 @@ def tidy(plan: Plan, project: Project) -> Plan:
     return plan
 
 
+def spot_cast(plan: Plan, project: Project) -> Plan:
+    """Put those a scene names in its panel: anybody who speaks, and the cast there is already."""
+    panels = [p for page in plan.pages for p in page.panels]
+    groups = {
+        "characters": {slug(b.who) for p in panels for b in p.balloons if b.who},
+        "things": set(),
+    }
+    for kind, names in (("character", groups["characters"]), ("thing", groups["things"])):
+        names |= {p.parent.name for p in (project.root / FOLDERS[kind]).glob(f"[!.]*/{kind}.yml")}
+    for panel in panels:
+        said = f"-{slug(panel.scene)}-"
+        for group, names in groups.items():
+            there = getattr(panel, group)
+            have = {slug(m.name) for m in there}
+            there += [
+                Member(name=n, look="") for n in sorted(names - have) if n and f"-{n}-" in said
+            ]
+    return plan
+
+
 def _members(found: list[Member], kind: str, project: Project) -> list[Member]:
     members = {}
     for m in found:
