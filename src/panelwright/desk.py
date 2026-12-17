@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import threading
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -31,6 +32,10 @@ class NewComic(BaseModel):
     title: str = Field(max_length=200)
     size: str = "a5"
     art: str = "modern"
+
+
+class Example(BaseModel):
+    fresh: bool = False
 
 
 class Folder(BaseModel):
@@ -58,6 +63,13 @@ def create_desk(project: Project | None = None) -> FastAPI:
     changing = threading.Lock()
     now: dict = {"app": None, "id": None, "helper": None}
 
+    def idle() -> None:
+        if now["app"] and any(j["state"] in LIVE for j in now["app"].state.queue.list()):
+            raise ComicError(
+                "pictures are still being made for the comic that is open. "
+                "Wait for them, or stop them, then try again"
+            )
+
     def open_(found: Project) -> None:
         root = found.root.resolve()
         read_yaml(root / "style.yml")  # or the page would open on nothing it can show
@@ -65,12 +77,7 @@ def create_desk(project: Project | None = None) -> FastAPI:
         with changing:
             if now["id"] != name:
                 if now["app"]:
-                    busy = [j for j in now["app"].state.queue.list() if j["state"] in LIVE]
-                    if busy:
-                        raise ComicError(
-                            "pictures are still being made for the comic that is open. "
-                            "Wait for them, or stop them, then try again"
-                        )
+                    idle()
                     # A key that is not written down lasts as long as Panelwright runs.
                     now["helper"] = now["app"].state.story.settings
                 made = create_app(Project(root))
@@ -101,6 +108,7 @@ def create_desk(project: Project | None = None) -> FastAPI:
             "open": now["id"],
             "comics": [shelf.about(p) for p in kept.recent],
             "folder": shelf.short(kept.folder),
+            "example": {"here": shelf.example() is not None, "copy": bool(shelf.example_copy())},
             "sizes": list(SIZES),
             "arts": [{"name": n, "about": a.about} for n, a in ARTS.items()],
             "service": found,
@@ -108,7 +116,14 @@ def create_desk(project: Project | None = None) -> FastAPI:
 
     @app.get("/api/cover/{name}.jpg")
     def cover(name: str) -> Response:
-        path = shelf.cover(shelf.find(name))
+        return small(shelf.cover(shelf.find(name)))
+
+    @app.get("/api/example.jpg")
+    def example_cover() -> Response:
+        found = shelf.example()
+        return small(found and shelf.cover(found))
+
+    def small(path: Path | None) -> Response:
         if path is None:
             raise ComicError("it has no pictures yet")
         out = io.BytesIO()
@@ -131,6 +146,16 @@ def create_desk(project: Project | None = None) -> FastAPI:
         except ComicError:
             shelf.remember(root)  # made, though not opened, so it has to be findable
             raise
+        return {"comic": now["id"]}
+
+    @app.post("/api/example")
+    def example(ask: Example) -> dict:
+        """The copy there is, or a new one."""
+        root = None if ask.fresh else shelf.example_copy()
+        if root is None:
+            idle()  # or a copy would be made that could not be opened
+            root = shelf.copy_example()
+        open_(Project(root))
         return {"comic": now["id"]}
 
     @app.post("/api/forget")

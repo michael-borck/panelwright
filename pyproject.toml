@@ -36,7 +36,13 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/panelwright"]
+# The example goes inside the package, for the app to make copies of.
+only-include = ["src/panelwright", "example"]
+exclude = ["candidates/", "earlier/", "/example/issues/*/book/", "/example/issues/*/pages/", "._*"]
+
+[tool.hatch.build.targets.wheel.sources]
+"src/panelwright" = "panelwright"
+"example" = "panelwright/example"
 
 [tool.ruff]
 target-version = "py310"

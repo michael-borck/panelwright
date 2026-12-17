@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
+import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,7 +15,9 @@ from pathlib import Path
 import yaml
 
 from . import helper
+from .characters import FOLDERS
 from .checks import ComicError
+from .pictures import as_candidate
 from .project import create_project
 from .story import slug
 
@@ -135,6 +139,63 @@ def new_comic(title: str, size: str, art: str) -> tuple[Path, Path]:
         return root, create_project(root, size, name, art)
     except OSError as e:
         raise ComicError(f"could not start a comic in {short(parent)}: {e.strerror}") from None
+
+
+# The example. People work on a copy, so there is always a fresh one to be had.
+
+EXAMPLE = "the-kettle-example"
+LEFT_OUT = ("candidates", "earlier", "book", "pages", ".git*", "._*", ".DS_Store")
+
+
+def example() -> Path | None:
+    """The one that comes with Panelwright: inside the package, or beside it in a checkout."""
+    here = Path(__file__).resolve()
+    return next(
+        (p for p in (here.parent / "example", here.parents[2] / "example") if is_comic(p)), None
+    )
+
+
+def example_copy() -> Path | None:
+    """The copy made last."""
+    kept = load_shelf()
+    copies = [p for p in kept.recent if re.fullmatch(rf"{EXAMPLE}(-\d+)?", p.name)]
+    return next((p for p in [*copies, kept.folder / EXAMPLE] if is_comic(p)), None)
+
+
+def copy_example() -> Path:
+    source = example()
+    if source is None:
+        raise ComicError("the example did not come with this copy of Panelwright")
+    parent = load_shelf().folder
+    root, n = parent / EXAMPLE, 2
+    while root.exists():
+        root, n = parent / f"{EXAMPLE}-{n}", n + 1
+    draft = root.with_name(f".{root.name}.new")
+    try:
+        shutil.rmtree(draft, ignore_errors=True)  # from a time it was cut short
+        shutil.copytree(source, draft, ignore=shutil.ignore_patterns(*LEFT_OUT))
+        (draft / ".gitignore").write_text("candidates/\nearlier/\n", encoding="utf-8")
+        for picture in _pictures(draft):
+            as_candidate(*picture)  # so that each can be changed, and gone back to
+        draft.rename(root)
+    except OSError as e:
+        shutil.rmtree(draft, ignore_errors=True)
+        raise ComicError(f"could not copy the example to {short(parent)}: {e.strerror}") from None
+    return root
+
+
+def _pictures(root: Path) -> list[tuple[Path, Path]]:
+    """Each picture in use, with the folder its candidates go in."""
+    found = []
+    for path in sorted(root.glob("issues/*/panels/*.png")):
+        found.append((path.parent.parent / "candidates" / path.stem, path))
+    for group in FOLDERS.values():
+        for member in sorted(p for p in (root / group).glob("*") if p.is_dir()):
+            for path in sorted([*member.glob("*.png"), *member.glob("*/*.png")]):
+                look = path.parent.relative_to(member)
+                view = path.stem.removeprefix("ref_")
+                found.append((member / "candidates" / look / view, path))
+    return found
 
 
 def whole(path: str | None) -> Path:

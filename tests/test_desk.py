@@ -226,3 +226,41 @@ def test_serve_without_a_comic_opens_the_start_screen(comic):  # noqa: F811
     with TestClient(create_desk(Project(comic)), base_url="http://127.0.0.1") as client:
         assert ok(client.get("/api/state"))["folder"] == "comics"
     assert shelf.load_shelf().recent == [comic.resolve()]
+
+
+def test_exploring_the_example(desk):
+    assert ok(desk.get("/api/home"))["example"] == {"here": True, "copy": False}
+    assert desk.get("/api/example.jpg").headers["content-type"] == "image/jpeg"
+    ok(desk.post("/api/example", json={}))
+    root = Path.home() / "Documents/Panelwright/the-kettle-example"
+    state = ok(desk.get("/api/state"))
+    assert state["issue"]["title"] == "The Kettle" and state["issue"]["story"].startswith("Page 1")
+    assert all(
+        q["chosen"] and q["number"] == 1 for p in state["issue"]["pages"] for q in p["panels"]
+    )
+    views = [v for c in state["cast"] for x in c["looks"] for v in x["views"] if v["chosen"]]
+    assert len(views) == 7 and all(v["number"] == 1 and not v["stale"] for v in views)
+    assert not list(root.rglob("._*")) and not (root / "issues/kettle/book").exists()
+
+    (root / "issues/kettle/story.txt").write_text("Mine.")
+    ok(put(desk, "/api/example", {}))  # the same copy, with what was done to it
+    assert ok(desk.get("/api/state"))["issue"]["story"] == "Mine."
+    ok(put(desk, "/api/example", {"fresh": True}))
+    assert ok(desk.get("/api/state"))["issue"]["story"].startswith("Page 1")
+    home = ok(desk.get("/api/home"))
+    names = [Path(c["where"]).name for c in home["comics"]]
+    assert names == ["the-kettle-example-2", "the-kettle-example"] and home["example"]["copy"]
+
+
+def test_the_example_story_matches_its_script():
+    from panelwright.script import load_script
+    from panelwright.story import split
+
+    issue = shelf.example() / "issues/kettle"
+    script, plan = load_script(issue / "script.yml"), split((issue / "story.txt").read_text())
+    for page, planned in zip(script.pages, plan.pages, strict=True):
+        assert len(list(page.panels())) == len(planned.panels) and all(
+            p.scene for p in planned.panels
+        )
+    said = [c.text for p in plan.pages for q in p.panels for c in (*q.balloons,)]
+    assert said == ["Ten minutes. Then the lamp, then the log.", "The kettle.", "Still whistling."]

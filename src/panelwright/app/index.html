@@ -1282,6 +1282,7 @@ function Home() {
         h('strong', {}, c.title)),
       h('span', { class: 'muted' }, c.id === home.open ? 'Open now. ' : '', c.where, c.missing ? '. Its folder has moved, or its disk is not connected.' : ''),
       c.id !== home.open && h('div', {}, h('button', { class: 'link muted', title: 'The comic itself is not touched', onclick: () => act('forget', () => call('POST', '/api/forget', { id: c.id })) }, 'Take off this list')))))),
+    !home.comics.length && exampleCard(),
     h('div', { class: 'card' }, h('h2', {}, 'A new comic'),
       h('label', { class: 'field' }, 'Title', h('input', { 'data-key': 'new-comic', value: drafts['new-comic'] || '', maxlength: 200, oninput: e => { const was = !!(drafts['new-comic'] || '').trim(); drafts['new-comic'] = e.target.value; if (was !== !!e.target.value.trim()) draw(); }, onkeydown: e => { if (e.key === 'Enter') start(); } })),
       h('p', {}, 'How it looks. You can change this later, or write your own style.'),
@@ -1290,10 +1291,25 @@ function Home() {
       h('div', { class: 'row' }, h('button', { class: 'primary', disabled: !title || opening, onclick: start }, opening ? 'Opening…' : 'Start the comic'),
         h('span', { class: 'muted' }, `It gets a folder of its own in ${home.folder}. `, h('button', { class: 'link', onclick: () => lookIn('new') }, 'Change'))),
       folders && folderFor === 'new' && folderList()),
+    home.comics.length > 0 && exampleCard(),
     h('div', { class: 'card' }, h('h2', {}, 'Open a comic from a folder'),
       folders && folderFor === 'open' ? folderList() : h('div', {}, h('button', { onclick: () => lookIn('open') }, 'Find it'))),
     !home.service.services.length && h('div', { class: 'card' }, h('h3', {}, 'No service to make pictures yet'), h('p', {}, home.service.error || 'You can write the story, lay out the pages and add pictures of your own without one.'), h('div', {}, h('button', { onclick: () => show('settings') }, 'Set one up'))),
   ];
+}
+
+/** A finished comic, to see how one is put together. */
+function exampleCard() {
+  const { here, copy } = home.example, opening = busy.has('open');
+  if (!here && !copy) return null;
+  return h('div', { class: 'card' }, h('h2', {}, 'Explore a finished comic'),
+    h('div', { class: 'row', style: { alignItems: 'flex-start', flexWrap: 'nowrap', gap: '20px' } },
+      here && h('img', { src: '/api/example.jpg', alt: 'The cover picture of The Kettle', style: { width: '120px', flex: 'none', borderRadius: '8px' } }),
+      h('div', { class: 'stack' },
+        h('p', {}, h('strong', {}, 'The Kettle'), ' is a four-page comic with a cover and a back page. See how its story is written on the Story tab, who is in it on Cast, how each picture was asked for on Pictures, and print it from Book.'),
+        h('p', { class: 'muted' }, `You get a copy of your own in ${home.folder}, so change anything you like.`),
+        h('div', { class: 'row' }, h('button', { disabled: opening, 'data-key': 'example', onclick: () => openComic('/api/example', {}) }, opening ? 'Opening…' : copy ? 'Open your copy' : 'Open the example'),
+          copy && here && h('button', { class: 'link', disabled: opening, 'data-key': 'example-fresh', onclick: () => openComic('/api/example', { fresh: true }) }, 'Make a fresh copy')))));
 }
 
 function folderList() {
