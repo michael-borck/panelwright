@@ -458,3 +458,55 @@ def test_a_plain_split_puts_those_it_names_in_the_panel(comic):  # noqa: F811
     plan = spot_cast(split(text), Project(comic))
     who = [[m.name for m in p.characters] for page in plan.pages for p in page.panels]
     assert who == [["sam"], ["sam"], ["ann"], ["sam"]]
+
+
+DRAFT = "Page 1\n\n(Sam builds a shelf.)\nForty screws.\n\n(Sam looks up.)\nSam: Perfect.\n"
+
+
+def test_a_story_drafted_from_an_idea(app, monkeypatch):  # noqa: F811
+    folder, sent = app.root / "issues/one", []
+
+    def answer(settings, system, user, schema=None):
+        sent.append(user)
+        return f"```text\n{DRAFT}```"
+
+    monkeypatch.setattr(helper, "ask", answer)
+    idea = {"issue": "one", "idea": "one screw left over", "pages": 2}
+    assert app.post("/api/draft", json=idea).status_code == 400 and not sent  # AI help is off
+    ok(app.post("/api/helper", json={"level": "write", "provider": "openai", "model": "tiny"}))
+    assert app.post("/api/draft", json=idea | {"idea": " "}).status_code == 400 and not sent
+    (folder / "story.txt").write_text("My own words.")
+    ok(app.post("/api/draft", json=idea))
+    assert "one screw left over" in sent[0] and "2 pages" in sent[0]
+    issue = ok(app.get("/api/state"))["issue"]
+    assert issue["draft"] == DRAFT and issue["story"] == "My own words."  # nothing changes yet
+    use = {"issue": "one", "version": issue["story_version"]}
+    assert app.post("/api/draft/use", json=use | {"version": "old"}).status_code == 409
+    ok(app.post("/api/draft/use", json=use))
+    issue = ok(app.get("/api/state"))["issue"]
+    assert issue["story"] == DRAFT and not issue["draft"]
+    assert [p.read_text() for p in (folder / "earlier").glob("story-*.txt")] == ["My own words."]
+    # The comic can say so, for as long as any of it is left.
+    note = ok(app.get("/api/ai-note/one"))["text"]
+    assert "first draft of the story" in note and "tiny" in note
+    (folder / "story.txt").write_text("My own words.")
+    assert "draft" not in ok(app.get("/api/ai-note/one"))["text"]
+
+
+def test_the_example_in_the_story_box_splits():
+    page = (helper.Path(helper.__file__).parent / "app/index.html").read_text()
+    example = page.split("const EXAMPLE = `")[1].split("`;")[0]
+    plan = split(example)
+    assert [len(p.panels) for p in plan.pages] == [2, 1]
+    assert all(q.scene for p in plan.pages for q in p.panels)
+    assert plan.pages[1].panels[0].balloons[0].kind == "thought"
+
+
+def test_a_caption_in_brackets_is_still_printed():
+    panel = split("(Sam smiles.)\n(Caption: Finally.)").pages[0].panels[0]
+    assert (panel.scene, panel.captions) == ("Sam smiles.", ["Finally."])
+
+
+def test_a_second_picture_needs_no_empty_line():
+    panels = split("(Sam smiles.)\nOne.\n(Sam frowns.)\n(He sits.)\nSam: Two.").pages[0].panels
+    assert [p.scene for p in panels] == ["Sam smiles.", "Sam frowns. He sits."]

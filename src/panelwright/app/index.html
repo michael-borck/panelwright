@@ -95,6 +95,7 @@ aside { position: sticky; top: 16px; align-self: start; display: grid; gap: 12px
 .sheet.adding button { cursor: crosshair; } .sheet.adding button:hover { outline-style: dashed; }
 .shelf { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; } .shelf .shown { display: grid; gap: 8px; justify-items: center; align-content: start; width: 144px; padding: 10px 8px; font-size: 13px; text-align: center; } .shown[aria-pressed=true] { outline: 3px solid var(--accent); }
 .paper { display: block; background: #e9e6df; border-radius: 4px; }
+.marks { border-collapse: collapse; font-size: 14px; } .marks td { padding: 4px 14px 4px 0; vertical-align: top; }
 .steps { margin: 0; padding-left: 22px; display: grid; gap: 12px; }
 .letters + .letters { border-top: 1px solid var(--border); padding-top: 12px; }
 .fonts { max-height: 260px; overflow-y: auto; display: grid; } .fonts button { text-align: left; border: 0; background: none; font-size: 18px; padding: 6px 8px; } .fonts button:hover { background: var(--surface-2); }
@@ -213,11 +214,11 @@ function poll() {
 const running = j => j.state === 'waiting' || j.state === 'working';
 
 /** A box whose words survive drawing again. `save` is called by its button. */
-function field(key, saved, { label, rows = 3, cls = '', save, name = 'Save', hint, single } = {}) {
+function field(key, saved, { label, rows = 3, cls = '', save, name = 'Save', hint, single, placeholder } = {}) {
   const now = key in drafts ? drafts[key] : saved;
   const changed = now !== saved;
   if (save && changed) savers[key] = save;
-  const box = h(single ? 'input' : 'textarea', { 'data-key': key, rows: single ? null : rows, class: cls, value: now, spellcheck: cls !== 'script' ? 'true' : 'false',
+  const box = h(single ? 'input' : 'textarea', { 'data-key': key, rows: single ? null : rows, class: cls, value: now, placeholder, spellcheck: cls !== 'script' ? 'true' : 'false',
     oninput: e => {
       const before = key in drafts && drafts[key] !== saved;
       drafts[key] = e.target.value;
@@ -525,6 +526,48 @@ function Story() {
     ...{ story: StoryText, pages: StoryPages, cover: StoryCover, file: StoryFile }[part](issue)].flat().filter(Boolean);
 }
 
+const EXAMPLE = `Page 1
+
+(Mia kneels in front of a big cardboard box in a sunny kitchen, holding scissors.)
+The new cat bed had finally come.
+
+(A soft round cat bed beside the empty cardboard box. Biscuit, a ginger cat, looks from one to the other.)
+Mia: Well? Do you like it?
+
+Page 2
+
+(Biscuit sits very upright inside the cardboard box, looking pleased.)
+Biscuit (thinks): She shops so well.
+`;
+function storyHelp(use) {
+  const row = (write, means) => h('tr', {}, h('td', {}, h('code', {}, write)), h('td', {}, means));
+  return h('div', { class: 'offer' },
+    h('p', {}, h('strong', {}, 'The simple way. '), 'Write it as you would tell it. Each paragraph becomes a panel, with about four to a page. You say what the pictures show afterwards.'),
+    h('p', {}, h('strong', {}, 'With more say in it. '), 'These marks are all there is, and you can use any of them or none:'),
+    h('table', { class: 'marks' }, row('Page 2', 'A new page starts here.'), row('(Mia opens a big box.)', 'What the picture shows. It is not printed. Name who is in it.'),
+      row('The bed had come.', 'A caption, printed as it is.'), row('Mia: Do you like it?', 'A speech balloon.'), row('Biscuit (thinks): Yes.', 'A thought balloon. (whispers) and (shouts) work too.'), row('an empty line', 'The next panel.')),
+    h('p', {}, h('strong', {}, 'A shape that works for a short comic. '), 'Set it up, make it worse, then turn it. Show early on, in a picture, whatever the ending depends on.'),
+    h('p', { class: 'muted' }, 'Write the story itself, not notes about it. “Setup: he takes it apart” would be printed just like that. At A5, up to four panels on a page and 20 words in a panel is comfortable.'),
+    use && h('div', {}, h('button', { class: 'small', onclick: use }, 'Put the example in the box')));
+}
+
+function ideaCard(issue, none) {
+  const key = `idea-${issue.name}`, idea = drafts[key] || '', drafting = busy.has('draft');
+  if (!none && !issue.draft && !ui.idea) return helps('write') && h('div', { style: { marginBottom: '16px' } }, h('button', { class: 'link', onclick: () => { ui.idea = true; draw(); } }, 'Start again from an idea'));
+  if (!helps('write')) return none && h('div', { class: 'card' }, h('h3', {}, 'Only have an idea?'),
+    h('p', { class: 'muted' }, 'Jot down three things: how it starts, how it gets worse, and how it turns out. Then write a few short paragraphs for each. Or AI help, at its Write level, can draft a story from your idea for you to change. ',
+      h('button', { class: 'link', onclick: () => { ui.tab = 'AI help'; draw(); } }, 'Set up AI help')));
+  return h('div', { class: 'card' }, h('h2', {}, 'Start from an idea'),
+    h('label', { class: 'field' }, 'Your idea, in a line or two', h('textarea', { rows: 4, 'data-key': key, maxlength: 20000, placeholder: 'A cat is given an expensive bed, and prefers the box it came in.', value: idea, oninput: e => { const was = !!(drafts[key] || '').trim(); drafts[key] = e.target.value; if (was !== !!e.target.value.trim()) draw(); } })),
+    h('div', { class: 'row' }, h('button', { class: none ? 'primary' : '', disabled: !idea.trim() || drafting, onclick: () => act('draft', async () => { await call('POST', '/api/draft', { issue: issue.name, idea, pages: Number(drafts.pages) || null }); }) }, drafting ? 'Writing…' : issue.draft ? 'Write another' : 'Draft a story'),
+      h('label', { class: 'row muted' }, 'Pages', h('input', { type: 'number', min: 1, max: 16, style: { width: '76px' }, placeholder: 'any', 'data-key': 'idea-pages', value: drafts.pages || '', oninput: e => { drafts.pages = e.target.value; } }))),
+    sends('Your title and idea'),
+    issue.draft && h('div', { class: 'offer' }, h('h3', {}, 'The draft'), h('p', { class: 'said' }, issue.draft),
+      h('p', { class: 'muted' }, `AI wrote these words. Change whatever you like once they are in your story.${none ? '' : ' Your story now is kept in the comic\'s “earlier” folder.'}`),
+      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => act('draft', async () => { await saveAll(); await call('POST', '/api/draft/use', { issue: issue.name, version: state.issue.story_version }); delete drafts[key]; ui.idea = false; }) }, 'Use this as my story'),
+        h('button', { onclick: () => act('draft', () => call('DELETE', `/api/draft/${encodeURIComponent(issue.name)}`)) }, 'Throw it away'))));
+}
+
 function StoryText(issue) {
   const key = `story-${issue.name}`, file = h('input', { type: 'file', accept: '.txt,.md,text/plain,text/markdown', style: { display: 'none' }, onchange: async e => {
     const own = e.target.files[0];
@@ -540,8 +583,11 @@ function StoryText(issue) {
   return [
     h('div', { class: 'card' },
       h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Your story'), h('button', { class: 'small', onclick: () => file.click() }, 'Open a file'), file),
-      field(key, issue.story, { label: 'Type it, paste it or open a file', rows: 16, name: 'Save story', save: text => call('POST', '/api/story', { issue: issue.name, text, version: state.issue.story_version }),
-        hint: 'Prose is fine. If you already know how it divides, you can say so: a line such as “Page 2” starts a page, (round brackets) say what a picture shows, and “Keeper: Still whistling.” is a speech balloon.' })),
+      field(key, issue.story, { label: 'Type it, paste it or open a file', rows: 16, placeholder: EXAMPLE, name: 'Save story', save: text => call('POST', '/api/story', { issue: issue.name, text, version: state.issue.story_version }),
+        hint: none ? 'The grey words are only an example. Plain sentences are fine: each paragraph becomes a panel, and its words are printed on it.' : null }),
+      h('div', {}, h('button', { class: 'link', 'aria-expanded': String(!!ui.how), onclick: () => { ui.how = !ui.how; draw(); } }, ui.how ? 'Hide the help' : 'How to write it')),
+      ui.how && storyHelp(none ? () => { drafts[key] = EXAMPLE; draw(); } : null)),
+    ideaCard(issue, none),
     h('div', { class: 'card' }, h('h2', {}, 'Split it into panels'),
       h('p', { class: 'muted' }, 'You will see the result first. Your script does not change until you say so.'),
       h('div', { class: 'row' },
@@ -572,7 +618,7 @@ function planCard(issue) {
   const plan = issue.plan, count = plan.pages.reduce((n, p) => n + p.panels.length, 0);
   return h('div', { class: 'card' },
     h('h2', {}, `The split: ${many(plan.pages.length, 'page')}, ${many(count, 'panel')}`),
-    h('p', plan.changed ? { class: 'bad' } : {}, plan.changed ? `${plan.changed === 1 ? 'One caption or balloon' : `${plan.changed} captions or balloons`} ${plan.changed === 1 ? 'has' : 'have'} words that are not in your story. They are marked below.` : 'Every caption and balloon is in your own words.'),
+    h('p', plan.changed ? { class: 'bad' } : {}, plan.changed ? `${plan.changed === 1 ? 'One caption or balloon' : `${plan.changed} captions or balloons`} ${plan.changed === 1 ? 'has' : 'have'} words that are not in your story. They are marked below.` : 'Every caption and balloon is word for word from your story.'),
     plan.notes.length > 0 && h('div', {}, h('h3', {}, 'What it had to decide'), h('ul', { class: 'advice' }, plan.notes.map(n => h('li', {}, n)))),
     plan.cast.length > 0 && h('div', {}, h('h3', {}, 'New in the cast'), h('ul', { class: 'advice' }, plan.cast.map(c => h('li', {}, h('strong', {}, c.name), `: ${c.description}`)))),
     plan.pages.map((p, i) => h('div', { class: 'stack' }, h('h3', {}, `Page ${i + 1}`), p.panels.map(q => h('div', { class: 'panel' },
@@ -761,7 +807,7 @@ function StoryFile(issue) {
 // AI help
 
 const LEVELS = { off: ['Off', 'Nothing is ever sent.'], tutor: ['Tutor', 'Answers questions about your comic. It never writes any of it.'],
-  suggest: ['Suggest', 'Also suggests a scene for a panel, for you to use or not.'], write: ['Write', 'Also plans the pages and writes the scenes from your story. Your words stay yours, and any it changed are marked.'] };
+  suggest: ['Suggest', 'Also suggests a scene for a panel, for you to use or not.'], write: ['Write', 'Also plans the pages and writes the scenes from your story. Your words stay yours, and any it changed are marked. It drafts a story from an idea only if you ask.'] };
 const SERVICES = {
   openai: [['OpenAI', 'https://api.openai.com/v1'], ['OpenRouter', 'https://openrouter.ai/api/v1'], ['Ollama, on this computer', 'http://localhost:11434/v1'], ['LM Studio, on this computer', 'http://localhost:1234/v1']],
   anthropic: [['Anthropic', ''], ['Ollama, on this computer', 'http://localhost:11434']] };
@@ -907,7 +953,8 @@ function bench(slot, info, { describe, empty }) {
       h('div', { class: 'row' },
         current && (number === info.number ? h('strong', { style: { color: 'var(--success)' } }, `Using number ${number}`)
           : h('button', { class: 'primary', onclick: () => act(`pick-${key}`, () => call('POST', '/api/pick', { slot, number })) }, `Use number ${number}`)),
-        current && h('a', { class: 'muted', href: current.url.replace(/\.png\?/, '.json?'), target: '_blank', rel: 'noopener' }, 'How it was made'))),
+        current && h('a', { class: 'muted', href: current.url.replace(/\.png\?/, '.json?'), target: '_blank', rel: 'noopener' }, 'How it was made'),
+        current && h('button', { class: 'link', disabled: mine.length > 0, onclick: () => takeOut('/api/picture/remove', { slot, number }, number === info.number ? `Number ${number} is removed, and nothing is in use here now.` : `Number ${number} is removed.`) }, `Remove number ${number}`))),
     h('div', { class: 'stack' },
       describe,
       h('div', { class: 'row' },
@@ -927,6 +974,13 @@ function bench(slot, info, { describe, empty }) {
         h('div', {}, h('button', { disabled: !change || busy.has(`make-${key}`), onclick: async () => {
           if (await make({ change, start: number, refs: copy ? [copy] : [] })) { delete drafts[changeKey]; delete drafts[`copy-${key}`]; draw(); }
         } }, 'Make the change')))));
+}
+
+/** Nothing is lost: what is removed moves to the comic's "earlier" folder. */
+async function takeOut(path, body, said) {
+  let made;
+  if (await act('remove', async () => { made = await call('POST', path, body); }))
+    toast(said, { name: 'Undo', run: () => act('remove', () => call('POST', '/api/restore', { token: made.token })) });
 }
 
 /** Every picture in use, for copying from. */
@@ -955,14 +1009,16 @@ function Cast() {
     group('character', 'Characters'), group('thing', 'Things'));
   if (ui.adding || !who) return [head, addCast(ui.adding || 'character')];
   const look = who.looks.find(l => l.look === ui.look) || who.looks[0];
-  if (!look) return [head, h('div', { class: 'card' }, h('p', { class: 'bad' }, who.error || 'Its file could not be read.'))];
+  if (!look) return [head, h('div', { class: 'card' }, h('p', { class: 'bad' }, who.error || 'Its file could not be read.'), h('div', {}, h('button', { class: 'link', onclick: () => takeOut('/api/cast/remove', { kind: who.kind, name: who.name }, `${who.name} is out of the cast.`) }, `Remove ${who.name}`)))];
   const view = look.views.find(v => v.view === ui.view) || look.views[0];
   const slot = { kind: who.kind, name: who.name, look: look.look, view: view.view };
   const tell = (l, description) => call('POST', '/api/describe', { kind: who.kind, name: who.name, look: l, description });
   const describe = h('div', { class: 'stack' },
     field(`d-${id(who)}`, who.description, { label: look.look ? 'True of every look' : 'Description', rows: 4, save: d => tell(null, d) }),
     look.look && field(`d-${id(who)}-${look.look}`, look.description, { label: `In this look (${look.look})`, rows: 3, save: d => tell(look.look, d) }),
+    view.candidates.length > 0 && h('p', { class: 'muted' }, 'To change how it looks, change these words and save, press Make more, then choose a picture and press “Use number…”.'),
     view.chosen && h('p', { class: 'muted' }, 'Do these words match the picture in use? Where they differ, panels wander between the two.'));
+  const remove = h('button', { class: 'link', disabled: busy.has('remove'), onclick: () => { for (const k of Object.keys(drafts)) if (k === `d-${id(who)}` || k.startsWith(`d-${id(who)}-`)) delete drafts[k]; takeOut('/api/cast/remove', { kind: who.kind, name: who.name }, `${who.name} is out of the cast, with all of its pictures. Panels that name it keep the name, so add it again or take it out of them on the Story tab.`); } }, `Remove ${who.name}`);
   const needsBase = view.view !== 'base' && !look.views[0].chosen;
   return [head, refsWarning() || '', h('div', { class: 'card' },
     h('div', { class: 'row' }, h('h2', { class: 'grow' }, who.name),
@@ -972,7 +1028,8 @@ function Cast() {
       h('span', { class: v.stale ? 'dot stale' : v.chosen ? 'dot made' : 'dot' }), VIEW_NAMES[v.view]))),
     view.stale && h('p', { class: 'muted' }, 'The first picture has changed since this was made. You may want to make it again.'),
     who.kind === 'character' && view.view === 'base' && view.chosen && !look.views.slice(1).some(v => v.chosen) && h('p', { class: 'muted' }, 'Make at least one view next. Panels copy the first picture\'s background when there is nothing else to go by.'),
-    needsBase ? h('p', { class: 'muted' }, 'Choose a first picture before making this view. The views are made from it.') : bench(slot, view, { describe }))];
+    needsBase ? h('p', { class: 'muted' }, 'Choose a first picture before making this view. The views are made from it.') : bench(slot, view, { describe }),
+    h('div', {}, remove))];
 }
 
 function addCast(kind) {

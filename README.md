@@ -38,7 +38,7 @@ Once a comic is open, the whole workflow is on the page. The comic's pages stay 
 
 | Tab | What you do there |
 | --- | --- |
-| Story | Type, paste or open a story, split it into panels, then edit the panels and each page's layout. The script can also be edited as a file |
+| Story | Type, paste or open a story, split it into panels, then edit the panels and each page's layout. "How to write it" shows the few marks it understands, and plain paragraphs work too. With AI help at Write, it can draft a story from an idea. The script can also be edited as a file |
 | Look | Choose an art style or write your own words, and choose the models |
 | Cast | Describe characters and things, then make, upload, choose and change their pictures |
 | Pictures | The same for each panel |

@@ -133,3 +133,39 @@ def test_pages_and_books_are_drawn(app):
     assert app.get("/api/page/one/9.png").status_code == 400
     assert app.get("/sample/newsprint.jpg").status_code == 200
     assert io.BytesIO(app.get("/sample/pixel.jpg").content).read(2) == b"\xff\xd8"
+
+
+def test_removing_a_picture_and_putting_it_back(app, limn):  # noqa: F811
+    ok(app.post("/api/make", json={"slot": COAT, "count": 2}))
+    finish(app)
+    ok(app.post("/api/pick", json={"slot": COAT, "number": 2}))
+    was = {p: p.read_bytes() for p in (app.root / "characters").rglob("*") if p.is_file()}
+    gone = ok(app.post("/api/picture/remove", json={"slot": COAT, "number": 2}))["token"]
+    now = base(app)  # the one in use, so nothing is now
+    assert now["chosen"] is None and [c["number"] for c in now["candidates"]] == [1]
+    ok(app.post("/api/restore", json={"token": gone}))
+    assert {p: p.read_bytes() for p in (app.root / "characters").rglob("*") if p.is_file()} == was
+    ok(app.post("/api/pick", json={"slot": COAT, "number": 1}))
+    ok(app.post("/api/picture/remove", json={"slot": COAT, "number": 2}))
+    assert base(app)["number"] == 1
+    for bad in (9, 2):
+        assert (
+            app.post("/api/picture/remove", json={"slot": COAT, "number": bad}).status_code == 400
+        )
+    for token in (gone, "../characters", "removed-1"):
+        assert app.post("/api/restore", json={"token": token}).status_code == 400
+
+
+def test_removing_somebody_and_putting_them_back(app, limn):  # noqa: F811
+    names = lambda: [c["name"] for c in ok(app.get("/api/state"))["cast"]]  # noqa: E731
+    ann = {"kind": "character", "name": "ann"}
+    gone = ok(app.post("/api/cast/remove", json=ann))["token"]
+    assert "ann" not in names() and "error" not in ok(app.get("/api/state"))["issue"]
+    ok(app.post("/api/cast", json=ann | {"description": "somebody else"}))
+    reply = app.post("/api/restore", json={"token": gone})
+    assert reply.status_code == 400 and "not replaced" in reply.json()["error"]
+    ok(app.post("/api/cast/remove", json=ann))
+    ok(app.post("/api/restore", json={"token": gone}))
+    assert (app.root / "characters/ann/character.yml").read_text().startswith("description: a tall")
+    for bad in ({"name": "../.."}, {"name": "nobody"}, {"kind": "issue"}):
+        assert app.post("/api/cast/remove", json=ann | bad).status_code == 400

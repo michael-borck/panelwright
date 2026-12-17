@@ -12,6 +12,7 @@ from .layout import Rect
 from .lettering import MM, text_width, use_font, wrap
 from .model import Matter, Script
 from .project import Lettering, Style, builtin_font
+from .story import drafted_by
 
 EDGE = 10.0  # mm from the words to the edge of the page
 PAD = 5.0  # mm inside the box on the back page
@@ -163,14 +164,19 @@ def made_by_models(script: Script, issue: Path) -> tuple[list[str], int, int]:
 
 
 def draft_ai_note(script: Script, issue: Path) -> str:
-    """What the records show, and no more. Only the person knows how the story was written."""
+    """What the records show, and no more. They know of a story this app drafted, and not of one
+    written with AI somewhere else."""
     models, made, others = made_by_models(script, issue)
+    writer = drafted_by(issue)
+    said = []
+    if writer is not None:
+        which = f" ({writer})" if writer else ""
+        said.append(f"The first draft of the story was written by an AI language model{which}.")
     if not made:
-        return ""
+        return " ".join(said)
     which = " and ".join([", ".join(models[:-1]), models[-1]] if len(models) > 1 else models)
     some = f"{made} of the {made + others} pictures" if others else "The pictures"
     was = "was" if others and made == 1 else "were"
-    return (
-        f"{some} {was} made with an AI image model ({which}). "
-        "The lettering and the page layouts were not made by the image model."
-    )
+    said.append(f"{some} {was} made with an AI image model ({which}).")
+    said.append("The lettering and the page layouts were not made by the image model.")
+    return " ".join(said)

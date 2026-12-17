@@ -7,6 +7,7 @@ way a person looks at it before it becomes the script.
 from __future__ import annotations
 
 import io
+import json
 import re
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from .edit import new_yaml, word
 from .presets import arrange
 from .project import Project
 
+DRAFTED = "story-draft.json"  # beside the story, when a model wrote the first draft
 PER_PAGE = 4  # panels, when the story does not say where its pages end
 MOST_STORY = 200_000  # letters. More than this is a book, and is refused rather than cut
 
@@ -116,6 +118,10 @@ def split(story: str) -> Plan:
             panel, headed = PlanPanel(scene=found[1].strip()), True
             page.panels.append(panel)
             continue
+        seen = SEEN.match(line)
+        another = seen and not headed and not CAPTION.match(seen[1] or seen[2])
+        if panel and another and panel.scene and _words(panel):
+            panel = None  # a second picture, though the empty line before it was left out
         if panel is None:
             panel = PlanPanel()
             page.panels.append(panel)
@@ -130,7 +136,9 @@ def split(story: str) -> Plan:
 
 
 def _line(line: str, panel: PlanPanel, headed: bool) -> None:
-    if found := SEEN.match(line):
+    if (found := SEEN.match(line)) and (said := CAPTION.match(found[1] or found[2])):
+        panel.captions.append(_unquoted(said[1]))  # a common slip, and it would not be printed
+    elif found:
         panel.scene = f"{panel.scene} {found[1] or found[2]}".strip()
     elif found := CAPTION.match(line):
         panel.captions.append(_unquoted(found[1]))
@@ -190,6 +198,25 @@ def is_theirs(words: str, story: str) -> bool:
             return False
         at = found.end()
     return True
+
+
+def keep_draft(issue: Path, text: str, model: str) -> None:
+    """Remember what a model drafted, so that the comic can say so."""
+    record = {"model": model, "text": text}
+    (issue / DRAFTED).write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def drafted_by(issue: Path) -> str | None:
+    """The model that drafted the story, while any sentence of that draft is still in it."""
+    try:
+        record = json.loads((issue / DRAFTED).read_text(encoding="utf-8"))
+        text, model = str(record["text"]), str(record["model"])
+        now = read_story(issue)
+    except (OSError, ValueError, KeyError, TypeError, ComicError):
+        return None
+    lines = (line.strip() for line in text.splitlines())
+    said = [x for line in lines if line and not PAGE.match(line) for x in _sentences(line)]
+    return model if any(_spot(s).search(_plain(now)) for s in said) else None
 
 
 def left_out(plan: Plan, story: str) -> list[str]:

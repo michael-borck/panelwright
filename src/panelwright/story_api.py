@@ -61,6 +61,12 @@ class Split(BaseModel):
     pages: int | None = Field(None, ge=1, le=64)
 
 
+class Idea(BaseModel):
+    issue: str
+    idea: str = Field(max_length=20_000)
+    pages: int | None = Field(None, ge=1, le=16)
+
+
 class Versioned(BaseModel):
     issue: str
     version: str  # of the script it was decided from
@@ -164,6 +170,7 @@ class Story:
     def __init__(self, project: Project, queue: Queue):
         self.project, self.queue = project, queue
         self.plans: dict[str, tuple[stories.Plan, str, str]] = {}  # with the story and source
+        self.drafts: dict[str, tuple[str, str]] = {}  # from an idea, with the model
         self.settings = helper.load_settings()
         self.editing = threading.Lock()  # an edit reads a file, then writes it
 
@@ -173,6 +180,7 @@ class Story:
         return {
             "story": text,
             "story_version": version(text),
+            "draft": self.drafts.get(folder.name, ("",))[0],
             "plan": stories.shown(*plan) if plan else None,
         }
 
@@ -227,6 +235,43 @@ def add_story(app: FastAPI, story: Story) -> None:
                     "The story has changed since you opened it. Copy your words, then reload"
                 )
             replace_file(folder / "story.txt", new.text, lambda path: None)
+        return {}
+
+    # From an idea
+
+    @app.post("/api/draft")
+    def draft(new: Idea) -> dict:
+        folder = project.issue(new.issue)
+        title = load_script(folder / "script.yml").title
+        text = helper.draft_story(story.settings, title, new.idea, new.pages)
+        stories.split(text)  # so that a draft which cannot be used is not offered
+        story.drafts[folder.name] = (text, story.settings.writer)
+        return {}
+
+    @app.delete("/api/draft/{issue}")
+    def drop_draft(issue: str) -> dict:
+        story.drafts.pop(issue, None)
+        return {}
+
+    @app.post("/api/draft/use")
+    def use_draft(ask: Versioned) -> dict:
+        """Make the draft the story. A story it replaces is kept."""
+        folder = project.issue(ask.issue)
+        with story.editing:
+            before = stories.read_story(folder)
+            if version(before) != ask.version:
+                raise Changed("The story has changed since you opened it. Look again, then retry")
+            if folder.name not in story.drafts:
+                raise ComicError("there is no draft to use. Make it again")
+            if before.strip():
+                earlier = folder / "earlier"
+                earlier.mkdir(exist_ok=True)
+                stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+                (earlier / f"story-{stamp}.txt").write_text(before, encoding="utf-8")
+            text, model = story.drafts[folder.name]
+            stories.keep_draft(folder, text, model)  # first, so that it is never left unsaid
+            replace_file(folder / "story.txt", text, lambda path: None)
+            del story.drafts[folder.name]
         return {}
 
     @app.post("/api/issue")

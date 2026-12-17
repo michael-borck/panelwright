@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from importlib import resources
 from pathlib import Path
@@ -33,6 +34,7 @@ from .matter import made_by_models
 from .printing import Printing, load_printing, paper, save_printing, write_test_pdf
 from .project import FONTS, LETTERING, Project, load_style
 from .queue import Queue
+from .removed import put_back, take_out
 from .render import compose
 from .script import BACK, COVER, load_script
 from .shelf import comic_id
@@ -69,6 +71,15 @@ class Make(BaseModel):
 class Pick(BaseModel):
     slot: Slot
     number: int
+
+
+class Member(BaseModel):
+    kind: str
+    name: str
+
+
+class Token(BaseModel):
+    token: str
 
 
 class Describe(BaseModel):
@@ -549,6 +560,38 @@ def create_app(project: Project) -> FastAPI:
     def pick(ask: Pick) -> dict:
         place = find(ask.slot)
         pictures.choose(place.folder, ask.number, place.target)
+        return {}
+
+    def idle(inside: Callable[[str], bool]) -> None:
+        if any(j["state"] in ("waiting", "working") and inside(j["slot"]) for j in queue.list()):
+            raise ComicError("pictures are being made for it. Wait, or stop them first")
+
+    @app.post("/api/picture/remove")
+    def remove_picture(ask: Pick) -> dict:
+        place = find(ask.slot)
+        idle(lambda slot: slot == place.key)
+        candidate = place.folder / f"{ask.number}.png"
+        if not candidate.is_file():
+            raise ComicError(f"there is no number {ask.number}")
+        gone = [candidate, candidate.with_suffix(".json")]
+        if pictures.chosen(place.folder, place.target) == ask.number:
+            gone += [place.target, place.target.with_suffix(".json")]
+        return {"token": take_out(root, gone)}
+
+    @app.post("/api/cast/remove")
+    def remove_cast(who: Member) -> dict:
+        """Panels keep the name, so that somebody added under it again is in them still."""
+        if who.kind not in FOLDERS or not NAME.fullmatch(who.name):
+            raise ComicError(f"there is no {who.kind} '{who.name}'")
+        folder = root / FOLDERS[who.kind] / who.name
+        if not folder.is_dir():
+            raise ComicError(f"there is no {who.kind} '{who.name}'")
+        idle(lambda slot: slot.startswith(f"{who.kind}/{who.name}/"))
+        return {"token": take_out(root, [folder])}
+
+    @app.post("/api/restore")
+    def restore(ask: Token) -> dict:
+        put_back(root, ask.token)
         return {}
 
     @app.post("/api/upload")
