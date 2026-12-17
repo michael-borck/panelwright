@@ -378,7 +378,10 @@ def test_a_thing_is_drawn_once_then_shown_to_the_model_after_the_people(comic, l
     assert "kettle has only" not in out  # a thing needs no views
     call = limn.calls[-1]
     assert call["refs"][1] == (kettle / "base.png").read_bytes()
-    assert "object in reference picture 2, unchanged: a dented tin kettle" in call["prompt"]
+    assert (
+        "ettle is the object in reference picture 2, unchanged: a dented tin kettle"
+        in call["prompt"]
+    )
 
     good(run(comic, "thing", "kettle", "--view", "top", "--count", 1))
     assert "straight above" in limn.calls[-1]["prompt"]

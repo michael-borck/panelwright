@@ -1,0 +1,18 @@
+{
+  "prompt": "1980s American adventure comic book art, realistic proportions, bold black brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright palette, simple uncluttered detail, no text. Close view of one small square window set deep in a curved white stone wall at night, its glass glowing yellow, thick white steam pouring out of it into the dark. The scene fills the whole image, right up to every edge.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "flux-2-klein-4b",
+  "size": [
+    1024,
+    1024
+  ],
+  "seed": 1236480588,
+  "settings": {
+    "cfg_scale": 1,
+    "steps": 4
+  },
+  "refs": [],
+  "limn": "0.5.1",
+  "picture_sha256": "4bab8572591fcdd0e3f5cca4fb678742d40ea185710758fb93cff96db4a4fbfa"
+}

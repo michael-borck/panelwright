@@ -1,0 +1,18 @@
+{
+  "prompt": "1980s American adventure comic book art, realistic proportions, bold black brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright palette, simple uncluttered detail, no text. Close view of two plain tin cups of tea side by side on a scrubbed wooden table, inside a small lighthouse kitchen at night, a curved white stone wall behind, warm lamp light. The scene fills the whole image, right up to every edge.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "flux-2-klein-4b",
+  "size": [
+    800,
+    1312
+  ],
+  "seed": 1021101978,
+  "settings": {
+    "cfg_scale": 1,
+    "steps": 4
+  },
+  "refs": [],
+  "limn": "0.5.1",
+  "picture_sha256": "45167590cf6fa252978c16e843e88de23a347b18906464a79721f6b407b8a0c6"
+}

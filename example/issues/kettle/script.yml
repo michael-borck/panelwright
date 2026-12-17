@@ -1,4 +1,4 @@
-# A four-page example: every panel is still a placeholder.
+# A four-page example.
 title: The Kettle
 
 pages:
@@ -16,9 +16,9 @@ pages:
           - characters: [{name: keeper, look: indoors, view: 3q}]
             name: stove
             things: [kettle, stove]
-            scene: inside a small lighthouse kitchen at night, a curved white stone wall behind, warm lamp light. The keeper sets an old blue kettle on a black iron stove
+            scene: "a bare round stone room in a lighthouse at night, warm lamp light on a curved white stone wall. The keeper stands behind the black iron stove and lowers the old blue kettle onto its round hotplate, one hand on the kettle's handle. The stove is the only furniture"
             balloons:
-              - {who: keeper, text: "Ten minutes. Then the lamp, then the log.", tail: [0.55, 0.5]}
+              - {who: keeper, text: "Ten minutes. Then the lamp, then the log.", tail: [0.528, 0.209], at: [0.34, 0.078]}
       # A panel can hold rows of its own. Its words go across the whole group.
       - height: 1
         panels:
@@ -40,17 +40,17 @@ pages:
     panels:
       - characters: [{name: keeper, look: oilskins, view: back}]
         name: stair
-        scene: a tall spiral stone stair inside a lighthouse seen from the bottom, dim lamp light, the keeper climbing, very small, near the top
+        scene: "a tall spiral stone stair inside a lighthouse, seen from the bottom, dim lamp light. Far up near the top the keeper climbs away, very small, his back to us"
         captions: ["A hundred and nine steps."]
       - characters: [{name: keeper, look: oilskins, view: front}]
         name: lamp
         scene: the glass lamp room at the top of a lighthouse at night, golden light. The keeper stops with one hand on the great lens
         balloons:
-          - {who: keeper, kind: thought, text: "The kettle.", tail: [0.4, 0.75]}
+          - {who: keeper, kind: thought, text: "The kettle.", tail: [0.539, 0.157], at: [0.207, 0.091]}
       - name: window
-        scene: a small square window in the white wall of a lighthouse at night, seen from outside, glowing yellow and clouded with steam
+        scene: "close view of one small square window set deep in a curved white stone wall at night, its glass glowing yellow, thick white steam pouring out of it into the dark"
       - name: boots
-        scene: close view of the keeper's black rubber boots running down a spiral stone stair, lamp light, coat tails flying
+        scene: "close view of a man's black rubber boots running down a spiral stone stair, the hem of his long yellow oilskin coat flying out behind, lamp light"
 
   - rows:
       - panels:
@@ -58,7 +58,7 @@ pages:
             name: doorway
             scene: inside a small lighthouse kitchen at night, a curved white stone wall behind, warm lamp light. The keeper stands in the open doorway, one hand on the frame, out of breath
             balloons:
-              - {who: keeper, kind: whisper, text: "Still whistling.", tail: [0.5, 0.6]}
+              - {who: keeper, kind: whisper, text: "Still whistling.", tail: [0.534, 0.221], at: [0.688, 0.107]}
       - height: 2
         panels:
           - width: 3

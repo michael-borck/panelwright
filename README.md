@@ -4,7 +4,7 @@ A command-line tool for making comics one panel at a time. Each comic is a plain
 
 It is being made for short pack-in comics to go with new Atari 2600 games, like the ones Atari put in its boxes in the early 1980s.
 
-**Status:** early. Panelwright reads a script, lays out its pages with captions and balloons, makes the PDFs, and asks limn for pictures. A panel without a picture gets a grey placeholder that says what belongs there. No comic has been finished with it yet. The plan is in [`SPEC.md`](SPEC.md).
+**Status:** early. Panelwright reads a script, lays out its pages with captions and balloons, makes the PDFs, and asks limn for pictures. A panel without a picture gets a grey placeholder that says what belongs there. One comic has been finished with it, the four-page [example](example/issues/kettle/script.yml). The plan is in [`SPEC.md`](SPEC.md).
 
 ## Try it
 

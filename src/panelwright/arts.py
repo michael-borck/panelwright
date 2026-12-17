@@ -16,13 +16,14 @@ class Art:
 
 
 # Described by what is on the paper. "Vintage", "box art" and "pulp" bring in other things as well:
-# worn cards, logos and pin-ups. "Newsprint" in the words gave stained, torn paper.
+# worn cards, logos and pin-ups. "Newsprint" in the words gave stained, torn paper, and "white paper" a small drawing on
+# a blank sheet.
 ARTS = {
     "newsprint": Art(
         "an old newsstand comic: bold ink, a few flat colours",
         "1980s American adventure comic book art, realistic proportions, bold black "
         "brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright "
-        "palette, simple uncluttered detail, clean white paper, no text",
+        "palette, simple uncluttered detail, no text",
         f"{NEVER}, photo, 3d render, painting, smooth gradients, glossy, anime, "
         "caricature, stained paper, torn paper",
     ),

@@ -1,0 +1,20 @@
+{
+  "prompt": "1980s American adventure comic book art, realistic proportions, bold black brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright palette, simple uncluttered detail, clean white paper, no text. The same character as in the reference picture: same face, hair, build and clothes. A lighthouse keeper of about sixty, lean, with a short white beard and heavy eyebrows, a long yellow oilskin coat, a yellow sou'wester hat, black rubber boots. Full figure, standing, seen straight from the front. One character alone on a plain pale background, nothing else in the picture.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "flux-2-klein-4b",
+  "size": [
+    832,
+    1248
+  ],
+  "seed": 1884,
+  "settings": {},
+  "refs": [
+    {
+      "path": "characters/keeper/oilskins/base.png",
+      "sha256": "a188675fb40f98a5d285d5539e656747b22e80b8eb3302128b3df1fcb1913cd7"
+    }
+  ],
+  "limn": "0.5.1",
+  "picture_sha256": "09b1156c9774b7841522507f6e11f7524a1e6b27c1de90fc1ad3c81abde06f8f"
+}

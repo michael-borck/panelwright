@@ -1,0 +1,23 @@
+{
+  "prompt": "1980s American adventure comic book art, realistic proportions, bold black brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright palette, simple uncluttered detail, no text. The same close view of the old blue kettle on the black iron stove, its lid lifting on a burst of steam. Match the place, the light and the view of reference picture 1. The scene fills the whole image, right up to every edge.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "flux-2-klein-4b",
+  "size": [
+    832,
+    1248
+  ],
+  "seed": 933678094,
+  "settings": {
+    "cfg_scale": 1,
+    "steps": 4
+  },
+  "refs": [
+    {
+      "path": "issues/kettle/panels/kettle-1.png",
+      "sha256": "bc6995707ddbbe8bd0a50e4fd6398339102f439fb2d04ef3526970e7f20b0be8"
+    }
+  ],
+  "limn": "0.5.1",
+  "picture_sha256": "0bfa1fc99e1b724d9ddf08bef49ddc216611464728a12d5c410ba6da96de520f"
+}

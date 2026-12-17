@@ -1,0 +1,23 @@
+{
+  "prompt": "Remove the small stove on the right, the one with nothing on it. Show bare stone wall and floor there instead. Keep everything else in the reference picture exactly as it is.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "flux-2-klein-4b",
+  "size": [
+    1056,
+    992
+  ],
+  "seed": 218453279,
+  "settings": {
+    "cfg_scale": 1,
+    "steps": 4
+  },
+  "refs": [
+    {
+      "path": "issues/kettle/candidates/stove/10.png",
+      "sha256": "770244dc084d75810ac9e9de5b50430a000f281935bc623585d2da01416a48f9"
+    }
+  ],
+  "limn": "0.5.1",
+  "picture_sha256": "307a29090ed2d166484f7bdd81e5987e1eac521c450846f578f2b4923b7ee8c4"
+}

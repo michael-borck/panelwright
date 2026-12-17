@@ -34,5 +34,7 @@ art: newsprint
 # model: the model's name. Without it, limn uses its own default
 # provider: one of the names under `providers` in ~/.limn.yaml
 candidates: 4        # how many pictures to offer each time
-# settings:          # passed to limn as they are: steps, cfg_scale, sampler, scheduler,
-#   steps: 30        # loras, ref_mode, ref_weight, timeout
+settings:            # passed to limn as they are: steps, cfg_scale, sampler, scheduler,
+  steps: 4           # loras, ref_mode, ref_weight, timeout
+  cfg_scale: 1       # 4 and 1 are what flux-2-klein-4b is made for
+model: "flux-2-klein-4b"

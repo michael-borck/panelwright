@@ -1,0 +1,23 @@
+{
+  "prompt": "1980s American adventure comic book art, realistic proportions, bold black brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright palette, simple uncluttered detail, no text. A tall spiral stone stair inside a lighthouse, seen from the bottom, dim lamp light. Far up near the top the keeper climbs away, very small, his back to us. Keeper is the character in reference picture 1, unchanged: a lighthouse keeper of about sixty, lean, with a short white beard and heavy eyebrows, a long yellow oilskin coat, a yellow sou'wester hat, black rubber boots. The scene fills the whole image, right up to every edge.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "flux-2-klein-4b",
+  "size": [
+    640,
+    1632
+  ],
+  "seed": 1353023321,
+  "settings": {
+    "cfg_scale": 1,
+    "steps": 4
+  },
+  "refs": [
+    {
+      "path": "characters/keeper/oilskins/ref_back.png",
+      "sha256": "db40f9a449b120fbb3572fdd4c79310648be550c0c04412b0d23ac2bee96394a"
+    }
+  ],
+  "limn": "0.5.1",
+  "picture_sha256": "6ebf1d572bee6bb7099791555b166af021feefb20f2207b13ecaf24865c5abc4"
+}

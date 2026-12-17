@@ -1,0 +1,23 @@
+{
+  "prompt": "1980s American adventure comic book art, realistic proportions, bold black brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright palette, simple uncluttered detail, no text. Inside a small lighthouse kitchen at night, a curved white stone wall behind, warm lamp light. The keeper stands in the open doorway, one hand on the frame, out of breath. Keeper is the character in reference picture 1, unchanged: a lighthouse keeper of about sixty, lean, with a short white beard and heavy eyebrows, a long yellow oilskin coat, a yellow sou'wester hat, black rubber boots. The scene fills the whole image, right up to every edge.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "flux-2-klein-4b",
+  "size": [
+    1472,
+    704
+  ],
+  "seed": 463234006,
+  "settings": {
+    "cfg_scale": 1,
+    "steps": 4
+  },
+  "refs": [
+    {
+      "path": "characters/keeper/oilskins/ref_front.png",
+      "sha256": "09b1156c9774b7841522507f6e11f7524a1e6b27c1de90fc1ad3c81abde06f8f"
+    }
+  ],
+  "limn": "0.5.1",
+  "picture_sha256": "2208117314a39303922c84b9157043781dad5219df1ffe51ce5a41b2445ca55f"
+}

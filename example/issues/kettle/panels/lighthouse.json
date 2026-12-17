@@ -1,0 +1,18 @@
+{
+  "prompt": "1980s American adventure comic book art, realistic proportions, bold black brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright palette, simple uncluttered detail, no text. A lighthouse on a bare rock at dusk, its lamp just lit, one window yellow below it. The scene fills the whole image, right up to every edge.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "flux-2-klein-4b",
+  "size": [
+    832,
+    1248
+  ],
+  "seed": 1724875787,
+  "settings": {
+    "cfg_scale": 1,
+    "steps": 4
+  },
+  "refs": [],
+  "limn": "0.5.1",
+  "picture_sha256": "dd5e4a7a782d85e332114f4f953a8cfeba96d3cb27509fe913eec2c485fbb2f4"
+}

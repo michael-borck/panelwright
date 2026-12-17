@@ -150,7 +150,11 @@ def order_panel(
             order.refs.append(found[1])
             number = len(order.refs)
             what = "character" if kind == "character" else "object"
-            cast.append(f"The {what} in reference picture {number}, unchanged: {look.description}")
+            # By name, or the scene's stove and the reference's become two stoves.
+            name = c.name.replace("-", " ")
+            cast.append(
+                f"{name} is the {what} in reference picture {number}, unchanged: {look.description}"
+            )
         else:
             cast.append(look.description)
     for ref in panel.refs:
@@ -162,7 +166,9 @@ def order_panel(
         matches.append(
             f"Match the place, the light and the view of reference picture {len(order.refs)}"
         )
-    order.prompt = _sentences(style.words, panel.scene, *cast, *matches)
+    # Comic styles make a model draw a panel's frame and the paper round it. That is our job.
+    whole = "The scene fills the whole image, right up to every edge"
+    order.prompt = _sentences(style.words, panel.scene, *cast, *matches, whole)
     return order
 
 
