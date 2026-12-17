@@ -243,6 +243,7 @@ const fetchState = () => call('GET', '/api/state' + (ui.issue ? `?issue=${encode
 
 function draw() {
   if (!state) return;
+  entitle();
   if (moving) { behind = true; return; }  // drawing again would drop what is being dragged
   savers = {};
   for (const p of panelsOf(state.issue)) { const key = panelKey(p); if (key in drafts) savers[key] = () => savePanel(p.id); }
@@ -1383,6 +1384,9 @@ const tryService = name => act('try', async () => {
 const findModels = () => { if (comicId) call('GET', '/api/models').then(m => { models = m; draw(); }).catch(() => {}); };
 
 addEventListener('beforeunload', e => { if (unsaved()) e.preventDefault(); });
+/** The desktop app reads the title too, to ask before it closes. Its window has no beforeunload. */
+const entitle = () => { const t = unsaved() ? '• Panelwright' : jobs.some(running) ? 'Making pictures… Panelwright' : 'Panelwright'; if (document.title !== t) document.title = t; };
+addEventListener('input', entitle);
 refresh().then(findModels);
 </script>
 </body>

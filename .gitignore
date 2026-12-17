@@ -14,3 +14,8 @@ candidates/
 # Built from the example script
 example/issues/*/pages/
 example/issues/*/book/
+# The desktop app: gathered by desktop/prepare.py, and built
+desktop/src-tauri/parts/
+desktop/src-tauri/binaries/
+desktop/src-tauri/gen/
+desktop/src-tauri/target/

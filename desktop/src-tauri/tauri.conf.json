@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Panelwright",
+  "identifier": "dev.borck.panelwright",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "createUpdaterArtifacts": true,
+    "category": "GraphicsAndDesign",
+    "shortDescription": "Make short comics from a story",
+    "longDescription": "Write or paste a story, describe who is in it, choose the pictures, and print a small book that you fold and staple. Pictures come from a service you choose. AI help with the story is optional.",
+    "copyright": "MIT",
+    "resources": ["parts/*"],
+    "externalBin": ["binaries/panelwright-uv"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/michael-borck/panelwright/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

@@ -1,0 +1,60 @@
+# The desktop app for macOS, Windows and Linux.
+# Shared release pipeline: michael-borck/app-hq/.github/workflows/tauri-release.yml
+#
+# Push a tag such as v0.1.0: it is tested, built for every system, signed and notarized on macOS,
+# and published as a GitHub release. Run it by hand from the Actions tab: it only checks that
+# signing and notarization work, and publishes nothing.
+#
+# desktop/README.md says what has to be in place first.
+name: Release desktop
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: michael-borck/app-hq/.github/workflows/tauri-release.yml@main
+    with:
+      product-name: Panelwright
+      project-path: desktop
+      tauri-script: npx --yes @tauri-apps/cli@^2
+      # The uv that builds it also goes inside the app, so its version is fixed here.
+      setup-command: pipx install uv==0.12.9
+      install-command: ''
+      cache: ''
+      preflight-command: |
+        uv run --no-project python desktop/prepare.py --check
+        uv sync --locked
+        uv run --no-sync ruff check src tests desktop
+        uv run --no-sync pytest
+      build-command: uv run --no-project python desktop/prepare.py
+      release-body: |
+        Make short comics from a story, and print them as a small book to fold and staple.
+
+        - **macOS**: `.dmg` (Apple silicon: `aarch64`, Intel: `x64`)
+        - **Windows**: `-setup.exe`
+        - **Linux**: `.AppImage` or `.deb`
+
+        The first time it opens, it downloads a Python of its own and the libraries it needs. That
+        needs the internet, and can take a few minutes. A finished comic is included to explore.
+      updater: true
+    secrets:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+      # Panelwright's own key for signing updates. Not shared with other apps.
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

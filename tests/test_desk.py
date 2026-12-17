@@ -1,6 +1,8 @@
 """The start screen, the settings, and changing from one comic to another."""
 
 import stat
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -264,3 +266,20 @@ def test_the_example_story_matches_its_script():
         )
     said = [c.text for p in plan.pages for q in p.panels for c in (*q.balloons,)]
     assert said == ["Ten minutes. Then the lamp, then the log.", "The kettle.", "Still whistling."]
+
+
+def test_it_stops_with_the_desktop_app():
+    """Which holds its standard input open, and may crash."""
+    command = [sys.executable, "-m", "panelwright", "serve", "--no-open", "--until-closed"]
+    with subprocess.Popen(
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, cwd=Path.home()
+    ) as server:
+        assert "http://127.0.0.1:" in server.stdout.readline()
+        assert server.poll() is None
+        server.stdin.close()
+        assert server.wait(10) == 0
+
+
+def test_the_desktop_app_is_the_same_version():
+    root = Path(__file__).parent.parent
+    subprocess.run([sys.executable, root / "desktop/prepare.py", "--check"], check=True)

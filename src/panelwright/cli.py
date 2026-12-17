@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import functools
+import os
 import socket
 import sys
 import threading
@@ -78,6 +79,9 @@ def serve(
     project: Path | None = PROJECT,
     port: int = typer.Option(8420, help="Where to listen. The next free one is used if taken."),
     open_page: bool = typer.Option(True, "--open/--no-open", help="Open it in the browser."),
+    until_closed: bool = typer.Option(
+        False, hidden=True, help="Stop when standard input closes. For the desktop app."
+    ),
 ) -> None:
     """Open the app: the whole workflow on a web page, on this computer only.
 
@@ -99,7 +103,16 @@ def serve(
     if open_page:
         threading.Timer(0.8, typer.launch, [address]).start()
     server = uvicorn.Server(uvicorn.Config(made, log_level="warning"))
+    if until_closed:
+        threading.Thread(target=_stop_with, args=[sys.stdin.buffer], daemon=True).start()
     server.run(sockets=[sock])
+
+
+def _stop_with(opened) -> None:
+    """End this program when the one that started it closes the pipe, or is gone."""
+    while opened.read(1024):
+        pass
+    os._exit(0)  # at once, as a picture may take minutes more
 
 
 def _listen(port: int) -> socket.socket:
