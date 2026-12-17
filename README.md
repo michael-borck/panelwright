@@ -123,7 +123,7 @@ To fill a panel by hand, save a picture as `issues/01/panels/p01-03.png` (page 1
 
 Two A5 pages fit an A4 sheet. Print at actual size, then fold and staple. A booklet's pages come in fours, and any blank ones go just inside the cover and the back.
 
-Printers differ in how they turn the paper over. "Test my printer" on the Book tab prints a small comic with empty panels, in black lines only. You press the picture that matches how you put the paper back in, then the one that matches what came out. From then on the files suit your printer, and the app reminds you which way the paper goes. The answers are kept in `.panelwright-printer.yaml` in your home folder, and the command uses them too.
+Printers differ in how they turn the paper over. "Test my printer" on the Book tab prints a small comic with empty panels on one sheet, in black lines only: title page, page 1, page 2 and back page. You press the picture that matches how you put the paper back in, then the one that matches what came out. From then on the files suit your printer, and the app reminds you which way the paper goes. If you print one side at a time, a second check with two numbered sheets finds whether a stack goes through in reverse. Only comics of more than four pages need it. The answers are kept in `.panelwright-printer.yaml` in your home folder, and the command uses them too.
 
 ## Who made this, and how
 

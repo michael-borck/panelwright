@@ -32,6 +32,7 @@ class Printing:
     sheet: str = ""  # the paper, or nothing for the best fit
     load: str = ""  # one of LOADS
     tested: bool = False
+    ordered: bool = False  # `reverse` has been found too, for more than one sheet by hand
 
 
 def place() -> Path:
@@ -40,7 +41,7 @@ def place() -> Path:
 
 
 def check(printing: Printing) -> Printing:
-    flags = (printing.turn, printing.reverse, printing.tested)
+    flags = (printing.turn, printing.reverse, printing.tested, printing.ordered)
     if printing.load not in LOADS:
         raise ComicError("unknown way to load the paper")
     if printing.way not in WAYS or (printing.sheet and printing.sheet not in SHEETS):
@@ -75,24 +76,32 @@ def save_printing(printing: Printing) -> None:
 PANELS = (  # for each page in turn, as shares of the space inside its margin
     ((0, 0, 1, 0.48), (0, 0.52, 0.48, 0.48), (0.52, 0.52, 0.48, 0.48)),
     ((0, 0, 0.48, 1), (0.52, 0, 0.48, 0.48), (0.52, 0.52, 0.48, 0.48)),
-    ((0, 0, 1, 0.3), (0, 0.35, 1, 0.3), (0, 0.7, 1, 0.3)),
 )
 
 
 @dataclass(frozen=True)
 class TestPage:
-    name: str  # cover, back or page
+    name: str  # cover, back, page, sheet or title end
     number: int = 0
 
 
 def write_test_pdf(target, way: str, part: str, style: Style, sheet: str | None) -> None:
     """`part` is `all` for a printer that does both sides, or else `fronts` or `backs`.
 
-    By hand it takes two sheets, as one cannot show whether a stack comes back in reverse."""
-    if way not in WAYS or part not in (("all",) if way == "duplex" else ("fronts", "backs")):
+    The test is one sheet: a title page, pages 1 and 2, and a back page. The way `order` is two
+    numbered sheets, as one cannot show whether a stack goes through in reverse."""
+    if way not in (*WAYS, "order") or part not in (
+        ("all",) if way == "duplex" else ("fronts", "backs")
+    ):
         raise ComicError("unknown printer test")
-    inside = [TestPage("page", n) for n in range(1, 3 if way == "duplex" else 7)]
-    pages = [TestPage("cover"), *inside, TestPage("back")]
+    if way == "order":
+        # The sheet that each of a booklet's eight pages is on. Pages 1 and 3 are where a title is.
+        pages = [
+            TestPage("title end" if n in (0, 2) else "sheet", on)
+            for n, on in enumerate((1, 1, 2, 2, 2, 2, 1, 1))
+        ]
+    else:
+        pages = [TestPage("cover"), TestPage("page", 1), TestPage("page", 2), TestPage("back")]
     write_booklet_pdf(target, pages, style, "Printer test", sheet, part, draw=_draw_test)
 
 
@@ -107,7 +116,7 @@ def _draw_test(pen: Pen, page: TestPage, style: Style) -> None:
     pen.rect(frame, stroke=True)
     if page.name == "page":
         room = Rect(frame.x, frame.y, frame.w, frame.h - 12).inset(5)
-        for x, y, wide, high in PANELS[(page.number - 1) % len(PANELS)]:
+        for x, y, wide, high in PANELS[page.number - 1]:
             pen.rect(
                 Rect(room.x + x * room.w, room.y + y * room.h, wide * room.w, high * room.h),
                 stroke=True,
@@ -117,6 +126,11 @@ def _draw_test(pen: Pen, page: TestPage, style: Style) -> None:
         pen.c.circle(*pen.xy(middle, h * 0.45), 19 * MM, fill=1, stroke=1)
         pen.text([str(page.number)], (middle, h * 0.45), bold, 72, ink, 1)
         pen.text([f"Page {page.number}"], (middle, frame.bottom - 8), plain, 12, ink, 1)
+        return
+    if page.name in ("sheet", "title end"):
+        pen.text(["SHEET", str(page.number)], (middle, h * 0.36), bold, 48, ink, 1.1)
+        if page.name == "title end":
+            pen.text(["Title end"], (middle, h * 0.6), plain, 14, ink, 1)
         return
     if page.name == "back":
         pen.text(["BACK", "PAGE"], (middle, h * 0.4), bold, 40, ink, 1.1)

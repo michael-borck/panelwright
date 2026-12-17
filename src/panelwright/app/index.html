@@ -1023,7 +1023,7 @@ function printing(ready) {
   // The booklet is drawn to suit the printer, so a new answer means making it again.
   const set = values => act('printing', async () => { await call('POST', '/api/printing', values); if (book) book = await call('POST', '/api/book', { issue: state.issue.name }); });
   // What the test found holds for one way of printing only.
-  const way = way => { trial = null; ui.print = 'sheets'; if (way === now.way) draw(); else set({ way, turn: false, reverse: false, load: '', tested: false }); };
+  const way = way => { trial = null; ui.print = 'sheets'; if (way === now.way) draw(); else set({ way, turn: false, reverse: false, load: '', tested: false, ordered: false }); };
   const pick = (on, name, about, onclick) => h('button', { role: 'radio', 'aria-checked': String(on), onclick }, h('strong', {}, name), h('span', {}, about));
   const total = book && `${many(book.sheets, 'sheet')} of ${book.sheet} paper`;
   const wait = h('p', { class: 'muted' }, ready ? (busy.has('book') || busy.has('printing') ? 'Making the book…' : 'Press “Make the book” above, and the files to print appear here.') : 'There are no panels yet.');
@@ -1039,9 +1039,12 @@ function printing(ready) {
     : [h('label', { class: 'row muted' }, 'Paper', h('select', { 'data-key': 'paper', onchange: e => set({ sheet: e.target.value }) },
         h('option', { value: '', selected: !now.sheet }, 'Best fit'), now.papers.map(p => h('option', { value: p, selected: p === now.sheet }, p.length < 3 ? p.toUpperCase() : 'Letter')))),
       now.tested && !trial ? h('p', {}, 'Set up for your printer. ', h('button', { class: 'link', onclick: () => { trial = {}; draw(); } }, 'Test it again'))
-        : trial ? printerTest(manual, set)
-        : h('div', { class: 'offer' }, h('p', {}, manual ? 'Printers differ in how the paper has to go back in. A test on two sheets finds out, once, and can save you a spoiled book.' : 'Printers differ in how they turn the paper over, and the wrong way prints every second side upside down. A test on one sheet finds out, once.'),
+        : trial ? (trial.order ? orderTest(set) : printerTest(manual, set))
+        : h('div', { class: 'offer' }, h('p', {}, manual ? 'Printers differ in how the paper has to go back in. A test on one sheet finds out, once, and can save you a spoiled book.' : 'Printers differ in how they turn the paper over, and the wrong way prints every second side upside down. A test on one sheet finds out, once.'),
             h('div', {}, h('button', { class: 'primary', onclick: () => { trial = {}; draw(); } }, 'Test my printer'))),
+      !trial && manual && now.tested && !now.ordered && book?.sheets !== 1 && h('div', { class: 'offer' },
+        h('p', {}, 'A comic of more than four pages takes more than one sheet. Some printers send a stack through in reverse, which mixes up the pages. A quick check finds out, once.'),
+        h('div', {}, h('button', { class: 'primary', onclick: () => { trial = { order: true }; draw(); } }, 'Check the order of sheets'))),
       !trial && (!book ? wait : manual
         ? h('div', { class: 'stack' }, h('ol', { class: 'steps' },
             h('li', {}, pdf(book.fronts, 'Open the fronts'), ` and print them, one-sided, on ${total}.`),
@@ -1076,28 +1079,39 @@ function loading(load) {
 function printerTest(manual, set) {
   const open = part => `/api/print-test/${manual ? 'manual' : 'duplex'}-${part}.pdf?paper=${state.printing.sheet}`;
   const say = values => { Object.assign(trial, values); draw(); };
-  const found = (turn, reverse) => { const load = trial.load || ''; trial = null; set({ turn, reverse, load, tested: true }); toast('Your printer is set up. The book\'s files now suit it.'); };
+  const found = turn => { const load = trial.load || ''; trial = null; set({ turn, reverse: false, load, tested: true, ordered: false }); toast('Your printer is set up. The book\'s files now suit it.'); };
   const card = (image, words, onclick, on) => h('button', { class: 'shown', 'aria-pressed': on === undefined ? null : String(on), onclick }, image, h('span', {}, words));
   const stop = h('div', {}, h('button', { class: 'link', onclick: () => { trial = null; draw(); } }, 'Stop the test'));
   const turnOver = 'Hold it with TITLE PAGE the right way up, then turn it over from left to right, like a page in a book. What do you see?';
   if (!manual) return h('div', { class: 'offer' }, h('h3', {}, 'Printer test'), h('ol', { class: 'steps' },
     h('li', {}, pdf(open('all'), 'Open the test sheet'), ' and print it double-sided, at actual size. It is a small comic with empty panels. Any two-sided setting will do, as long as you use the same one for the book.'),
     h('li', {}, turnOver, h('div', { class: 'shelf' },
-      card(cameOut(1, 2, false, 'Pages 1 and 2, the right way up'), 'The right way up', () => found(false, false)), card(cameOut(1, 2, true, 'Pages 1 and 2, upside down'), 'Upside down', () => found(true, false))))), stop);
+      card(cameOut(1, 2, false, 'Pages 1 and 2, the right way up'), 'The right way up', () => found(false)), card(cameOut(1, 2, true, 'Pages 1 and 2, upside down'), 'Upside down', () => found(true))))), stop);
   return h('div', { class: 'offer' }, h('h3', {}, 'Printer test'),
-    h('p', { class: 'muted' }, 'It prints a small comic with empty panels on two sheets of paper, in black lines only.'),
-    trial.same && h('p', { class: 'bad' }, `Both sides went on the same face. Start again with two clean sheets, and this time put them back with the ${trial.same === 'up' ? 'printed side down' : 'printed side up'}.`),
+    h('p', { class: 'muted' }, 'It prints a small comic with empty panels on one sheet of paper, in black lines only. Folded, it reads: title page, page 1, page 2, back page.'),
+    trial.same && h('p', { class: 'bad' }, `Both sides went on the same face. Start again with a clean sheet, and this time put it back with the ${trial.same === 'up' ? 'printed side down' : 'printed side up'}.`),
     h('ol', { class: 'steps' },
-      h('li', {}, pdf(open('fronts'), 'Open the test fronts'), ' and print them, one-sided, at actual size.'),
-      h('li', {}, 'Put both sheets back in the printer together, in the order they came out. Any of these ways will do. Press the one you did:',
+      h('li', {}, pdf(open('fronts'), 'Open the test front'), ' and print it, one-sided, at actual size.'),
+      h('li', {}, 'Put the sheet back in the printer. Any of these ways will do. Press the one you did:',
         h('div', { class: 'shelf' }, Object.keys(LOADS).filter(k => !trial.same || !k.startsWith(trial.same)).map(k => card(loading(k), LOADS[k].join(', '), () => say({ load: k }), trial.load === k)))),
-      trial.load && h('li', {}, pdf(open('backs'), 'Open the test backs'), ' and print them, one-sided.'),
-      trial.load && h('li', {}, 'Take the sheet with the title page. ', turnOver, h('div', { class: 'shelf' },
-        card(cameOut(1, 6, false, 'Pages 1 and 6, the right way up'), '1 and 6, the right way up', () => found(false, false)),
-        card(cameOut(1, 6, true, 'Pages 1 and 6, upside down'), '1 and 6, upside down', () => found(true, false)),
-        card(cameOut(3, 4, false, 'Pages 3 and 4, the right way up'), '3 and 4, the right way up', () => found(false, true)),
-        card(cameOut(3, 4, true, 'Pages 3 and 4, upside down'), '3 and 4, upside down', () => found(true, true)),
+      trial.load && h('li', {}, pdf(open('backs'), 'Open the test back'), ' and print it, one-sided.'),
+      trial.load && h('li', {}, turnOver, h('div', { class: 'shelf' },
+        card(cameOut(1, 2, false, 'Pages 1 and 2, the right way up'), 'The right way up', () => found(false)),
+        card(cameOut(1, 2, true, 'Pages 1 and 2, upside down'), 'Upside down', () => found(true)),
         card(cameOut('', '', false, 'Blank paper'), 'Nothing. It is blank', () => say({ same: trial.load.split('-')[0], load: null }))))), stop);
+}
+
+/** Two numbered sheets, to see whether a stack goes through the printer in reverse. */
+function orderTest(set) {
+  const open = part => `/api/print-test/order-${part}.pdf?paper=${state.printing.sheet}`, load = state.printing.load;
+  const found = reverse => { trial = null; set({ reverse, ordered: true }); toast('Your printer is set up for comics of any length.'); };
+  return h('div', { class: 'offer' }, h('h3', {}, 'Order of sheets'), h('ol', { class: 'steps' },
+    h('li', {}, pdf(open('fronts'), 'Open the two fronts'), ' and print them, one-sided.'),
+    h('li', {}, 'Put both sheets back together, in the order they came out', load ? [', like this: ', h('strong', {}, LOADS[load].join(', ')), '.', h('div', { class: 'shelf' }, loading(load))] : ', the same way as in the first test.'),
+    h('li', {}, pdf(open('backs'), 'Open the two backs'), ' and print them, one-sided.'),
+    h('li', {}, 'Look at both sides of one sheet. Is it the same number on each side?', h('div', { class: 'row' },
+      h('button', { onclick: () => found(false) }, 'Yes, the same'), h('button', { onclick: () => found(true) }, 'No, 1 and 2')))),
+    h('div', {}, h('button', { class: 'link', onclick: () => { trial = null; draw(); } }, 'Stop the check')));
 }
 
 addEventListener('beforeunload', e => { if (Object.keys(drafts).some(k => drafts[k] && !k.startsWith('copy-') && k !== 'newName' && k !== 'fontFind')) e.preventDefault(); });
