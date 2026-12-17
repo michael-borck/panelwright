@@ -1088,17 +1088,17 @@ function printerTest(manual, set) {
     h('li', {}, turnOver, h('div', { class: 'shelf' },
       card(cameOut(1, 2, false, 'Pages 1 and 2, the right way up'), 'The right way up', () => found(false)), card(cameOut(1, 2, true, 'Pages 1 and 2, upside down'), 'Upside down', () => found(true))))), stop);
   return h('div', { class: 'offer' }, h('h3', {}, 'Printer test'),
-    h('p', { class: 'muted' }, 'It prints a small comic with empty panels on one sheet of paper, in black lines only. Folded, it reads: title page, page 1, page 2, back page.'),
-    trial.same && h('p', { class: 'bad' }, `Both sides went on the same face. Start again with a clean sheet, and this time put it back with the ${trial.same === 'up' ? 'printed side down' : 'printed side up'}.`),
+    h('p', { class: 'muted' }, 'It prints a small comic with empty panels on one sheet of paper, in black lines only. The two sides are separate files, because you put the paper back in between. Folded, it reads: title page, page 1, page 2, back page.'),
+    trial.same && h('p', { class: 'bad' }, `Both sides went on the same face. Start again with a clean sheet, and this time put it back with the ${{ up: 'printed side down', down: 'printed side up', unknown: 'other side up' }[trial.same]}.`),
     h('ol', { class: 'steps' },
-      h('li', {}, pdf(open('fronts'), 'Open the test front'), ' and print it, one-sided, at actual size.'),
-      h('li', {}, 'Put the sheet back in the printer. Any of these ways will do. Press the one you did:',
+      h('li', {}, pdf(open('fronts'), 'Open side 1: title and back page'), ' and print it, at actual size.'),
+      h('li', {}, 'Put the sheet back in the printer. Any of these ways will do. Press the one you did, and the app will remind you when you print a book:',
         h('div', { class: 'shelf' }, Object.keys(LOADS).filter(k => !trial.same || !k.startsWith(trial.same)).map(k => card(loading(k), LOADS[k].join(', '), () => say({ load: k }), trial.load === k)))),
-      trial.load && h('li', {}, pdf(open('backs'), 'Open the test back'), ' and print it, one-sided.'),
-      trial.load && h('li', {}, turnOver, h('div', { class: 'shelf' },
+      h('li', {}, pdf(open('backs'), 'Open side 2: pages 1 and 2'), ' and print it on the other side of the same sheet.'),
+      h('li', {}, turnOver, h('div', { class: 'shelf' },
         card(cameOut(1, 2, false, 'Pages 1 and 2, the right way up'), 'The right way up', () => found(false)),
         card(cameOut(1, 2, true, 'Pages 1 and 2, upside down'), 'Upside down', () => found(true)),
-        card(cameOut('', '', false, 'Blank paper'), 'Nothing. It is blank', () => say({ same: trial.load.split('-')[0], load: null }))))), stop);
+        card(cameOut('', '', false, 'Blank paper'), 'Nothing. It is blank', () => say({ same: trial.load ? trial.load.split('-')[0] : 'unknown', load: null }))))), stop);
 }
 
 /** Two numbered sheets, to see whether a stack goes through the printer in reverse. */
