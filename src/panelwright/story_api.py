@@ -43,6 +43,12 @@ pages:
 """
 
 
+def start_script(path: Path, title: str) -> None:
+    """One page with one panel, ready for a story."""
+    path.write_text(START, encoding="utf-8")
+    set_values(path, {"title": title.strip()}, load_script)
+
+
 class StoryText(BaseModel):
     issue: str
     text: str = Field(max_length=stories.MOST_STORY)
@@ -232,9 +238,7 @@ def add_story(app: FastAPI, story: Story) -> None:
         if folder.exists():
             raise ComicError(f"there is already a comic called '{name}'")
         folder.mkdir(parents=True)
-        path = folder / "script.yml"
-        path.write_text(START, encoding="utf-8")
-        set_values(path, {"title": new.title.strip()}, load_script)
+        start_script(folder / "script.yml", new.title)
         return {"issue": name}
 
     # Splitting

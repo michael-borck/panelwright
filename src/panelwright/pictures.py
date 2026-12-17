@@ -251,7 +251,8 @@ def _limn_settings(provider: str | None) -> dict:
     provider = provider or config.get("provider")
     if not provider:
         raise ComicError(
-            "limn has no provider. Run `limn --init-config`, then fill in ~/.limn.yaml"
+            "no service to make pictures is set up yet. Add one under Settings in the app, or run "
+            "`limn --init-config` and fill in ~/.limn.yaml"
         )
     return resolve_settings(config, provider)
 

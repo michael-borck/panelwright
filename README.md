@@ -29,10 +29,12 @@ Then write `issues/01/script.yml`. The script has to be YAML, but your first dra
 ## The app
 
 ```sh
-panelwright serve --project ~/my-comic
+panelwright serve
 ```
 
-This opens the whole workflow on a web page, which only your own computer can reach. The comic's pages stay in view on the right, and clicking a panel opens it.
+This opens a web page, which only your own computer can reach. **Comics** lists the ones you opened lately, starts a new one, or finds one in a folder. **Settings** has the service that makes pictures, which is kept in limn's `~/.limn.yaml`, and the folder for new comics. Run inside a comic's folder, or with `--project ~/my-comic`, it opens that comic straight away.
+
+Once a comic is open, the whole workflow is on the page. The comic's pages stay in view on the right, and clicking a panel opens it.
 
 | Tab | What you do there |
 | --- | --- |

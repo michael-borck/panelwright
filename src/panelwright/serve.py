@@ -35,6 +35,7 @@ from .project import FONTS, LETTERING, Project, load_style
 from .queue import Queue
 from .render import compose
 from .script import BACK, COVER, load_script
+from .shelf import comic_id
 from .story_api import Changed, Story, add_story, layouts, panel_state
 from .story_api import version as _version
 
@@ -121,15 +122,19 @@ class Place:
     placed: Placed | None = None
 
 
-def create_app(project: Project) -> FastAPI:
-    root = project.root.resolve()
-    project = Project(root)
-    queue = Queue(root)
-    story = Story(project, queue)
-    drawing = threading.Lock()  # pdfium draws one page at a time
-    models: dict[str, list[str]] = {}
-    page = (resources.files("panelwright") / "app" / "index.html").read_text(encoding="utf-8")
-    app = FastAPI(title="Panelwright", docs_url=None, redoc_url=None, openapi_url=None)
+def the_page() -> str:
+    return (resources.files("panelwright") / "app" / "index.html").read_text(encoding="utf-8")
+
+
+def sample_picture(name: str) -> Response:
+    if name not in ARTS:
+        raise ComicError("there is no such style")
+    data = (resources.files("panelwright") / "app" / f"{name}.jpg").read_bytes()
+    return Response(data, media_type="image/jpeg")
+
+
+def guard(app: FastAPI) -> None:
+    """Answer only the page that this app serves, on this computer."""
 
     @app.middleware("http")
     async def only_this_computer(request: Request, call_next):
@@ -145,6 +150,20 @@ def create_app(project: Project) -> FastAPI:
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+def create_app(project: Project) -> FastAPI:
+    root = project.root.resolve()
+    project = Project(root)
+    queue = Queue(root)
+    story = Story(project, queue)
+    drawing = threading.Lock()  # pdfium draws one page at a time
+    models: dict[str, list[str]] = {}
+    page = the_page()
+    app = FastAPI(title="Panelwright", docs_url=None, redoc_url=None, openapi_url=None)
+
+    guard(app)
+    app.state.queue, app.state.story, app.state.models = queue, story, models
 
     @app.exception_handler(ComicError)
     def explain(request: Request, e: ComicError) -> JSONResponse:
@@ -321,7 +340,13 @@ def create_app(project: Project) -> FastAPI:
     @app.get("/api/state")
     def state(issue: str | None = None) -> dict:
         names = sorted(p.parent.name for p in (root / "issues").glob("[!.]*/script.yml"))
-        result = {"version": __version__, "folder": root.name, "issues": names, "cast": cast()}
+        result = {
+            "version": __version__,
+            "folder": root.name,
+            "comic": comic_id(root),
+            "issues": names,
+            "cast": cast(),
+        }
         own = read_yaml(root / "style.yml")
         own = own if isinstance(own, dict) else {}
         result["look"] = {
@@ -392,10 +417,7 @@ def create_app(project: Project) -> FastAPI:
 
     @app.get("/sample/{name}.jpg")
     def sample(name: str) -> Response:
-        if name not in ARTS:
-            raise ComicError("there is no such style")
-        data = (resources.files("panelwright") / "app" / f"{name}.jpg").read_bytes()
-        return Response(data, media_type="image/jpeg")
+        return sample_picture(name)
 
     @app.get("/api/page/{issue}/{number}.png")
     def draw(issue: str, number: int) -> Response:

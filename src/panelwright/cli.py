@@ -79,12 +79,20 @@ def serve(
     port: int = typer.Option(8420, help="Where to listen. The next free one is used if taken."),
     open_page: bool = typer.Option(True, "--open/--no-open", help="Open it in the browser."),
 ) -> None:
-    """Open the app: the whole workflow on a web page, on this computer only."""
+    """Open the app: the whole workflow on a web page, on this computer only.
+
+    Without a comic here, it opens on a screen to start one or open another."""
     import uvicorn  # here, so that the other commands start quickly
 
-    from .serve import create_app
+    from .desk import create_desk
 
-    made = create_app(Project.find(project))
+    try:
+        found = Project.find(project)
+    except ComicError:
+        if project is not None:
+            raise
+        found = None  # so it opens on the start screen
+    made = create_desk(found)
     sock = _listen(port)
     address = f"http://127.0.0.1:{sock.getsockname()[1]}/"
     typer.echo(f"Panelwright is at {address}  (Ctrl+C to stop)")

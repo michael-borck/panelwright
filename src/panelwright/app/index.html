@@ -105,6 +105,12 @@ input[type=color] { width: 40px; height: 32px; padding: 2px; }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: 10px; padding: 12px 18px; max-width: min(680px, 92vw); white-space: pre-wrap; box-shadow: 0 6px 30px #0005; z-index: 9; display: flex; gap: 16px; align-items: start; }
 #toast[hidden] { display: none; }
 #toast button { background: none; border: 0; color: inherit; text-decoration: underline; padding: 0; }
+body.desk nav, body.desk aside { display: none; } body.desk main { display: block; max-width: 1100px; }
+.comics { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; }
+.comic { display: grid; gap: 6px; align-content: start; min-width: 0; } .comic .muted { font-size: 12px; overflow-wrap: anywhere; }
+.comic > button:first-child { padding: 0; overflow: hidden; display: grid; gap: 0; text-align: left; align-content: start; }
+.comic .front { aspect-ratio: 4/5; width: 100%; object-fit: cover; display: grid; place-items: center; color: var(--muted); background: var(--bg); } .comic strong { padding: 8px 10px; overflow-wrap: anywhere; }
+.folders { display: grid; max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; } .folders button { border: 0; border-radius: 0; background: none; text-align: left; } .folders button:hover:not(:disabled) { background: var(--surface-2); }
 @media (max-width: 1000px) { main { grid-template-columns: minmax(0, 1fr); } aside { position: static; } .bench { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
@@ -124,6 +130,8 @@ let answer = null, found = [];  // from the AI helper: its last answer, and the 
 let adding = null;  // 'captions' or 'balloons', while the person chooses where a new one goes
 let held = null, moves = [];  // the words picked on the page, and what can be undone there
 let moving = false, ghost = null, behind = false;  // while something is dragged
+let home = null, where = null;  // the start screen's facts, and 'home' or 'settings' while one is shown
+let comicId = null;  // the comic this page shows. The server refuses changes meant for another
 let savers = {};  // how to save each box now on the screen
 const ui = { tab: 'Story', part: 'story', open: null, left: false, issue: null, page: 1, panel: null, who: null, look: null, view: 'base', adding: null };
 try { Object.assign(ui, JSON.parse(sessionStorage.ui || '{}'), { adding: null }); } catch { /* start afresh */ }
@@ -156,7 +164,7 @@ function toast(words, action) {
 async function call(method, path, body) {
   const raw = body instanceof Blob;
   const reply = await fetch(path, { method, body: raw ? body : body && JSON.stringify(body),
-    headers: { 'X-Panelwright': '1', ...(body && !raw ? { 'Content-Type': 'application/json' } : {}) } });
+    headers: { 'X-Panelwright': comicId || '1', ...(body && !raw ? { 'Content-Type': 'application/json' } : {}) } });
   const data = await reply.json().catch(() => ({}));
   if (!reply.ok) throw new Error(data.error || 'That did not work. Is `panelwright serve` still running?');
   return data;
@@ -173,6 +181,10 @@ async function act(name, work) {
 async function refresh() {
   try {
     state = await fetchState();
+    if (comicId && state.comic !== comicId) { location.reload(); return; }  // opened in another tab
+    comicId = state.comic || null;
+    if (state.home && !where) where = 'home';
+    if (where) home = await call('GET', '/api/home');
     if (state.issue) ui.issue = state.issue.name;
     jobs = await call('GET', '/api/jobs');
   } catch (e) { toast(e.message === 'Failed to fetch' ? 'Panelwright has stopped. Start it again with `panelwright serve`.' : e.message); }
@@ -238,10 +250,9 @@ function draw() {
   const at = key && [on.selectionStart, on.selectionEnd, on.scrollTop];
   const scrolls = [...document.querySelectorAll('[data-scroll]')].map(e => [e.dataset.scroll, e.scrollTop]);
   document.getElementById('top').replaceChildren(...top_());
-  document.getElementById('tabs').replaceChildren(...TABS.map(t =>
-    h('button', { role: 'tab', 'aria-selected': String(ui.tab === t), 'data-key': `tab-${t}`, onclick: () => { ui.tab = t; draw(); } }, t)));
-  document.getElementById('tab').replaceChildren(...[{ Story, Look, Cast, Pictures, Book, 'AI help': Helper }[ui.tab]()].flat());
-  document.getElementById('side').replaceChildren(...side());
+  document.body.className = where ? 'desk' : '';
+  if (where) document.getElementById('tab').replaceChildren(...(home ? (where === 'home' ? Home() : Settings()) : []).flat(Infinity).filter(Boolean));
+  else drawComic();
   for (const [name, y] of scrolls) { const e = document.querySelector(`[data-scroll="${CSS.escape(name)}"]`); if (e) e.scrollTop = y; }
   if (key) {
     const again = document.querySelector(`[data-key="${CSS.escape(key)}"]`);
@@ -249,16 +260,27 @@ function draw() {
   }
 }
 
+function drawComic() {
+  document.getElementById('tabs').replaceChildren(...TABS.map(t =>
+    h('button', { role: 'tab', 'aria-selected': String(ui.tab === t), 'data-key': `tab-${t}`, onclick: () => { ui.tab = t; draw(); } }, t)));
+  document.getElementById('tab').replaceChildren(...[{ Story, Look, Cast, Pictures, Book, 'AI help': Helper }[ui.tab]()].flat());
+  document.getElementById('side').replaceChildren(...side());
+}
+
 function top_() {
   const live = jobs.filter(running);
   const left = live.reduce((n, j) => n + j.count - j.made.length, 0);
   const logo = document.createRange().createContextualFragment("<svg viewBox='0 0 16 16' aria-hidden='true'><path fill='#b54500' d='M1 1h8v7H1z'/><path fill='#f07a2b' d='M10 1h5v7h-5z'/><path fill='#ffc919' d='M1 9h5v6H1z'/><path fill='#e07000' d='M7 9h8v6H7z'/></svg>");
+  const go = (to, name) => h('button', { class: 'small', 'aria-pressed': String(where === to), 'data-key': `go-${to}`, onclick: () => show(where === to && !state.home ? null : to) }, name);
+  const desk = [go('home', 'Comics'), go('settings', 'Settings')];
+  if (state.home) return [h('h1', {}, logo, 'Panelwright'), h('span', { class: 'row', style: { marginLeft: 'auto' } }, desk)];
   return [h('h1', {}, logo, 'Panelwright'),
-    state.issues.length > 1
+    where ? h('button', { class: 'small', onclick: () => show(null) }, `Back to ${state.issue?.title || state.folder}`)
+    : state.issues.length > 1
       ? h('select', { 'aria-label': 'Issue', 'data-key': 'issue', onchange: e => { ui.issue = e.target.value; ui.page = 1; ui.panel = null; book = null; refresh(); } },
         state.issues.map(n => h('option', { value: n, selected: n === ui.issue }, n)))
       : h('strong', {}, state.issue?.title || state.folder),
-    h('span', { class: 'muted', style: { marginLeft: 'auto' } }, live.length ? `Making ${left} picture${left === 1 ? '' : 's'}` : 'Nothing being made')];
+    h('span', { class: 'muted', style: { marginLeft: 'auto' } }, live.length ? `Making ${left} picture${left === 1 ? '' : 's'}` : 'Nothing being made'), h('span', { class: 'row' }, desk)];
 }
 
 // The page on the right, always in view
@@ -774,7 +796,7 @@ function Helper() {
 /** limn can use several services. Most take no pictures to follow, and say so only in passing. */
 const refsWarning = () => models.refs === false && h('div', { class: 'card' }, h('h3', { class: 'bad' }, 'Characters may look different in every panel'),
   h('p', {}, `limn is set to make pictures with ${models.service}, and it cannot send reference pictures there. Panels will not follow the pictures of your cast, and “Change one thing” will not work from the picture you chose.`),
-  h('p', { class: 'muted' }, 'SwarmUI is the one service in limn that takes them. Set `provider: swarmui` in .limn.yaml in your home folder, or in this project\'s style.yml if that names a service, then reload this page.'));
+  h('p', { class: 'muted' }, 'SwarmUI is the one service in limn that takes them. You can choose it under '), h('div', {}, h('button', { class: 'small', onclick: () => show('settings') }, 'Settings')));
 
 function Look() {
   const look = state.look, set = values => call('POST', '/api/look', values);
@@ -1127,9 +1149,134 @@ function orderTest(set) {
     h('div', {}, h('button', { class: 'link', onclick: () => { trial = null; draw(); } }, 'Stop the check')));
 }
 
-addEventListener('beforeunload', e => { if (Object.keys(drafts).some(k => drafts[k] && !k.startsWith('copy-') && k !== 'newName' && k !== 'fontFind')) e.preventDefault(); });
-refresh();
-call('GET', '/api/models').then(m => { models = m; draw(); }).catch(() => {});
+// The start screen
+
+async function show(to) {
+  where = to; folders = null;
+  if (to) await refresh(); else { draw(); findModels(); }
+  scrollTo(0, 0);
+}
+const unsaved = () => Object.keys(drafts).some(k => drafts[k] && !/^(copy-|new-comic)/.test(k) && k !== 'newName' && k !== 'fontFind');
+let folders = null, folderFor = null;  // the folder being looked in, and what for: 'open' or 'new'
+const fresh = { size: 'a5', art: 'newsprint' };
+
+/** Go to another comic. The page starts again, so that nothing is left over from the last one. */
+async function openComic(path, body) {
+  if (unsaved()) return toast('You have changes in this comic that are not saved. Go back and save or undo them first.', { name: 'Lose them', run: () => { for (const k of Object.keys(drafts)) if (!k.startsWith('new-comic')) delete drafts[k]; openComic(path, body); } });
+  if (busy.has('open')) return;
+  busy.add('open'); draw();
+  try {
+    const { comic } = await call('POST', path, body);
+    if (comic === comicId) { busy.delete('open'); return show(null); }
+    for (const k of Object.keys(drafts)) delete drafts[k];
+    try { sessionStorage.removeItem('ui'); } catch { /* private window */ }
+    location.reload();
+  } catch (e) { busy.delete('open'); toast(e.message); await refresh(); }
+}
+const lookIn = async (what, path) => { folderFor = what; try { folders = await call('GET', '/api/folders' + (path ? `?path=${encodeURIComponent(path)}` : '')); } catch (e) { toast(e.message); } draw(); };
+
+const SIZES = { a5: 'A5 (folds from A4)', 'half-letter': 'Half letter (folds from Letter)', 'pack-in': 'Small, 5 × 7 in', 'us-comic': 'US comic' };
+function Home() {
+  const title = (drafts['new-comic'] || '').trim(), opening = busy.has('open');
+  const start = () => title && openComic('/api/comic', { title, ...fresh });
+  return [
+    !home.comics.length && h('div', { class: 'card' }, h('h2', {}, 'Make a comic'),
+      h('p', {}, 'Write or paste a story, describe who is in it, choose the pictures, and print a small book that you fold and staple.'),
+      h('ol', { class: 'steps' }, h('li', {}, h('strong', {}, 'Story. '), 'Panelwright splits it into pages and panels.'), h('li', {}, h('strong', {}, 'Cast. '), 'Choose one picture for each character, so they look the same all the way through.'),
+        h('li', {}, h('strong', {}, 'Pictures. '), 'Make some for each panel and pick the best, or add your own.'), h('li', {}, h('strong', {}, 'Book. '), 'Read it, or print it.')),
+      h('p', { class: 'muted' }, 'AI help with the story is off until you turn it on.')),
+    home.comics.length > 0 && h('div', { class: 'card' }, h('h2', {}, 'Your comics'), h('div', { class: 'comics' }, home.comics.map(c => h('div', { class: 'comic' },
+      h('button', { disabled: c.missing || opening, 'data-key': `comic-${c.id}`, onclick: () => openComic('/api/open', { id: c.id }) },
+        c.cover ? h('img', { class: 'front', src: `/api/cover/${c.id}.jpg`, alt: '' }) : h('span', { class: 'front' }, c.missing ? 'Not found' : 'No pictures yet'),
+        h('strong', {}, c.title)),
+      h('span', { class: 'muted' }, c.id === home.open ? 'Open now. ' : '', c.where, c.missing ? '. Its folder has moved, or its disk is not connected.' : ''),
+      c.id !== home.open && h('div', {}, h('button', { class: 'link muted', title: 'The comic itself is not touched', onclick: () => act('forget', () => call('POST', '/api/forget', { id: c.id })) }, 'Take off this list')))))),
+    h('div', { class: 'card' }, h('h2', {}, 'A new comic'),
+      h('label', { class: 'field' }, 'Title', h('input', { 'data-key': 'new-comic', value: drafts['new-comic'] || '', maxlength: 200, oninput: e => { const was = !!(drafts['new-comic'] || '').trim(); drafts['new-comic'] = e.target.value; if (was !== !!e.target.value.trim()) draw(); }, onkeydown: e => { if (e.key === 'Enter') start(); } })),
+      h('p', {}, 'How it looks. You can change this later, or write your own style.'),
+      h('div', { class: 'arts' }, home.arts.map(a => h('button', { 'aria-pressed': String(a.name === fresh.art), 'data-key': `art-${a.name}`, onclick: () => { fresh.art = a.name; draw(); } }, h('img', { src: `/sample/${a.name}.jpg`, alt: '' }), h('span', {}, a.name), h('small', {}, a.about)))),
+      h('label', { class: 'field' }, 'Page size. Choose now, as changing it later changes the shape of every panel.', h('select', { 'data-key': 'size', onchange: e => { fresh.size = e.target.value; } }, home.sizes.map(n => h('option', { value: n, selected: n === fresh.size }, SIZES[n] || n)))),
+      h('div', { class: 'row' }, h('button', { class: 'primary', disabled: !title || opening, onclick: start }, opening ? 'Opening…' : 'Start the comic'),
+        h('span', { class: 'muted' }, `It gets a folder of its own in ${home.folder}. `, h('button', { class: 'link', onclick: () => lookIn('new') }, 'Change'))),
+      folders && folderFor === 'new' && folderList()),
+    h('div', { class: 'card' }, h('h2', {}, 'Open a comic from a folder'),
+      folders && folderFor === 'open' ? folderList() : h('div', {}, h('button', { onclick: () => lookIn('open') }, 'Find it'))),
+    !home.service.services.length && h('div', { class: 'card' }, h('h3', {}, 'No service to make pictures yet'), h('p', {}, home.service.error || 'You can write the story, lay out the pages and add pictures of your own without one.'), h('div', {}, h('button', { onclick: () => show('settings') }, 'Set one up'))),
+  ];
+}
+
+function folderList() {
+  const opens = folderFor === 'open', go = p => lookIn(folderFor, p);
+  const choose = () => act('folder', async () => { await call('POST', '/api/folder', { path: folders.path }); folders = null; });
+  return h('div', { class: 'stack' },
+    h('div', { class: 'chips' }, folders.places.map(p => h('button', { onclick: () => go(p.path) }, p.name))),
+    h('div', { class: 'row' }, h('button', { class: 'small', disabled: !folders.parent, onclick: () => go(folders.parent) }, 'Up'), h('strong', { style: { overflowWrap: 'anywhere' } }, folders.shown)),
+    h('div', { class: 'folders', 'data-scroll': 'folders' }, folders.folders.map(f => h('button', { disabled: f.comic && !opens, onclick: () => f.comic ? openComic('/api/open', { path: f.path }) : go(f.path) }, f.name, f.comic && h('span', { class: 'note', style: { color: 'var(--success)' } }, 'Comic'))),
+      !folders.folders.length && h('p', { class: 'muted', style: { padding: '10px 14px' } }, 'No folders in here.')),
+    h('div', { class: 'row' },
+      opens ? h('button', { class: 'primary small', disabled: !folders.comic, onclick: () => openComic('/api/open', { path: folders.path }) }, 'Open this comic') : h('button', { class: 'primary small', disabled: folders.comic, onclick: choose }, 'Put new comics here'),
+      h('button', { class: 'small', onclick: () => { folders = null; draw(); } }, 'Cancel')));
+}
+
+// Settings
+
+const MAKERS = { swarmui: ['SwarmUI', 'On your own computer or server. It can follow pictures of your cast, so they look the same in every panel.', 'http://localhost:7801'],
+  'openai-compatible': ['OpenAI compatible', 'LocalAI and others with the same format.', 'http://localhost:8080/v1'], openai: ['OpenAI', 'Billed to your own account.', ''], gemini: ['Google', 'Billed to your own account.', ''] };
+const KIND_ALSO = { dalle: 'openai', imagen: 'gemini' };
+let form = null, offered = null;  // the service being set up, and the models it said it has
+const editService = s => { form = { ...s, kind: KIND_ALSO[s.kind] || s.kind, secret: '', had: s.sign_in }; offered = null; draw(); };
+
+function Settings() {
+  const { services, used, error } = home.service;
+  const type = (key, label, props = {}) => h('label', { class: 'field' }, label, h('input', { 'data-key': `svc-${key}`, value: form[key], autocomplete: 'off', spellcheck: 'false', ...props, oninput: e => { form[key] = e.target.value; } }));
+  return [
+    h('div', { class: 'card' }, h('h2', {}, 'The service that makes pictures'),
+      h('p', { class: 'muted' }, 'Panelwright asks limn for every picture, and limn asks one of these. They are kept in limn\'s own file in your home folder, .limn.yaml, so the limn command and app use them too. They are never put in a comic.'),
+      error && h('p', { class: 'bad' }, error),
+      services.map(s => h('div', { class: 'panel' }, h('div', { class: 'row' },
+        h('div', { class: 'grow' }, h('strong', {}, s.name), s.name === used && h('span', { class: 'note', style: { color: 'var(--success)' } }, 'In use'),
+          h('p', { class: 'muted' }, [MAKERS[KIND_ALSO[s.kind] || s.kind]?.[0] || s.kind, s.address, s.model].filter(Boolean).join(' · '))),
+        s.name !== used && h('button', { class: 'small', onclick: () => act('service', async () => { await call('POST', '/api/service/use', { name: s.name }); findModels(); }) }, 'Use this one'),
+        h('button', { class: 'small', disabled: busy.has('try'), onclick: () => tryService(s.name) }, 'Try it'),
+        h('button', { class: 'small', onclick: () => editService(s) }, 'Change')))),
+      !state.home && models.service && used && models.service !== used && h('p', { class: 'muted' }, `The comic that is open asks for ${models.service} in its own style.yml.`),
+      !error && !form && h('div', {}, h('button', { class: services.length ? 'small' : 'primary', onclick: () => editService({ name: '', kind: 'swarmui', address: '', model: '', sign_in: 'none', username: '' }) }, 'Add a service'))),
+    form && h('div', { class: 'card' }, h('h2', {}, form.name ? `Change ${form.name}` : 'A new service'),
+      h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Kind of service' }, home.service.kinds.map(k => h('button', { role: 'radio', 'aria-checked': String(k.kind === form.kind), 'data-key': `kind-${k.kind}`, onclick: () => { form.kind = k.kind; if (!['swarmui', 'openai-compatible'].includes(k.kind)) form.sign_in = 'key'; else if (form.sign_in === 'password' && k.kind !== 'swarmui') form.sign_in = 'none'; draw(); } },
+        h('strong', {}, MAKERS[k.kind][0]), h('span', {}, MAKERS[k.kind][1], !k.refs && ' It cannot follow pictures of your cast.')))),
+      type('address', MAKERS[form.kind]?.[2] ? 'Address' : 'Address (leave empty for the usual one)', { placeholder: MAKERS[form.kind]?.[2] || '' }),
+      h('label', { class: 'field' }, 'Signing in', h('select', { 'data-key': 'svc-sign', onchange: e => { form.sign_in = e.target.value; form.secret = ''; draw(); } },
+        [['none', 'Nothing needed'], ['key', 'A key or token'], ...(form.kind === 'swarmui' ? [['password', 'A user name and password']] : [])].map(([v, n]) => h('option', { value: v, selected: v === form.sign_in }, n)))),
+      form.sign_in === 'password' && type('username', 'User name'),
+      form.sign_in !== 'none' && type('secret', form.sign_in === 'key' ? 'Key' : 'Password', { type: 'password', autocomplete: 'new-password', placeholder: form.name && form.had === form.sign_in ? 'There is one. Type another to replace it' : '' }),
+      form.sign_in !== 'none' && h('p', { class: 'muted' }, 'It is never shown again, and is only sent to the address above. If the address changes, you are asked for it again. Use https:// unless the service is on your own network.'),
+      type('model', 'Usual model (it can be left empty until you have tried the service)'),
+      offered?.length > 0 && h('label', { class: 'field' }, 'Or choose from what it offers', h('select', { 'data-key': 'svc-offered', onchange: e => { form.model = e.target.value; draw(); } }, h('option', { value: '', disabled: true, selected: !offered.includes(form.model) }, 'Choose one'), offered.map(m => h('option', { value: m, selected: m === form.model }, m)))),
+      h('div', { class: 'row' }, h('button', { class: 'primary', disabled: busy.has('service') || busy.has('try'), onclick: saveService }, busy.has('try') ? 'Trying…' : 'Save and try it'),
+        h('button', { onclick: () => { form = null; offered = null; draw(); } }, 'Close'))),
+    h('div', { class: 'card' }, h('h2', {}, 'Where new comics go'), h('div', { class: 'row' }, h('span', { class: 'grow' }, home.folder), h('button', { class: 'small', onclick: () => lookIn('new') }, 'Change')),
+      h('p', { class: 'muted' }, 'Comics you already have stay where they are.'), folders && folderFor === 'new' && folderList()),
+    h('div', { class: 'card' }, h('h2', {}, 'AI help with the story'), h('p', { class: 'muted' }, state.home ? 'This is set on the AI help tab, once a comic is open. It is off until you turn it on.' : 'This is set on the AI help tab, and holds for every comic.'),
+      !state.home && h('div', {}, h('button', { class: 'small', onclick: () => { ui.tab = 'AI help'; show(null); } }, 'Go there'))),
+  ];
+}
+
+const saveService = () => act('service', async () => {
+  const { name, kind, address, model, sign_in, username, secret } = form;
+  const saved = await call('POST', '/api/service', { name, kind, address, model, sign_in, username, secret });
+  Object.assign(form, { name: saved.name, secret: '', had: sign_in });
+  await tryService(saved.name);
+});
+const tryService = name => act('try', async () => {
+  const found = (await call('POST', '/api/service/test', { name })).models;
+  if (form?.name === name) offered = found;
+  toast(`${name} answered, and offers ${many(found.length, 'model')}.`);
+  findModels();
+});
+const findModels = () => { if (comicId) call('GET', '/api/models').then(m => { models = m; draw(); }).catch(() => {}); };
+
+addEventListener('beforeunload', e => { if (unsaved()) e.preventDefault(); });
+refresh().then(findModels);
 </script>
 </body>
 </html>
