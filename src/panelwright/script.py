@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from .checks import Problems, read_yaml
-from .model import Character, Page, Panel, Row, Script, Words
+from .model import Character, Matter, Page, Panel, Row, Script, Words
 from .presets import PRESETS, apply_preset
 
 ANCHORS = {
@@ -14,19 +14,31 @@ ANCHORS = {
     for v, y in (("top", 0.0), ("middle", 0.5), ("bottom", 1.0))
     for h, x in (("left", 0.0), ("", 0.5), ("right", 1.0))
 }
+COVER, BACK = 0, -1  # their page numbers, as the story starts at 1
+MATTER = {"cover": COVER, "back": BACK}
 BALLOONS = ("speech", "thought", "whisper", "shout")
 
 
 def load_script(path: Path) -> Script:
     data = read_yaml(path)
     problems = Problems(path)
-    data = problems.mapping(data, {"title", "pages"}, "")
+    known = {"title", "tagline", "author", "cover", "pages", "back"}
+    data = problems.mapping(data, known, "")
+    title, tagline, author = (
+        _text(data.get(key), key, problems) for key in ("title", "tagline", "author")
+    )
     pages = [
         _page(p, n, problems)
         for n, p in enumerate(problems.items(data.get("pages"), "pages"), start=1)
     ]
+    script = Script(title, pages, tagline=tagline, author=author)
+    if "cover" in data:
+        words = Matter("cover", "top", title, tagline, author)
+        script.cover = _matter(data["cover"], words, problems)
+    if "back" in data:
+        script.back = _matter(data["back"], Matter("back", "bottom"), problems)
     places: dict[str, str] = {}
-    for panel in (panel for page in pages for panel in page.panels()):
+    for panel in (panel for page in script.book for panel in page.panels()):
         # Compared without case, because many disks see Boat.png and boat.png as one file.
         first = places.setdefault(panel.id.lower(), panel.position)
         if first != panel.position:
@@ -34,7 +46,27 @@ def load_script(path: Path) -> Script:
     if not pages:
         problems.add("", "the script has no pages")
     problems.stop_if_any()
-    return Script(title=str(data.get("title") or ""), pages=pages)
+    return script
+
+
+def _matter(data, words: Matter, problems: Problems) -> Page:
+    """A cover or a back page: one picture that fills the page, and the book's own words."""
+    where = words.kind
+    own = {"at"} if where == "cover" else {"at", "text", "credits", "ai"}
+    drawn = {"scene", "characters", "things", "picture", "focus", "refs"}
+    data = problems.mapping({} if data is None else data, own | drawn, where)
+    at = data.get("at", words.at)
+    if at in ("top", "middle", "bottom"):
+        words.at = at
+    else:
+        problems.add(where, f"unknown place {at!r} (known: top, middle, bottom)")
+    words.text = _text(data.get("text"), f"{where}, text", problems)
+    words.ai = _text(data.get("ai"), f"{where}, ai", problems)
+    for n, line in enumerate(problems.items(data.get("credits"), f"{where}, credits"), 1):
+        words.credits.append(_text(line, f"{where}, credit {n}", problems))
+    panel = _panel({k: v for k, v in data.items() if k in drawn}, where, problems)
+    panel.id = panel.position = where
+    return Page(MATTER[where], [Row([panel])], matter=words)
 
 
 def _page(data, number: int, problems: Problems) -> Page:

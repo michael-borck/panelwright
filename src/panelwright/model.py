@@ -51,10 +51,29 @@ class Row:
 
 
 @dataclass
+class Matter:
+    """The words of a cover or a back page."""
+
+    kind: str  # "cover" or "back"
+    at: str  # top, middle or bottom: where the title goes, or the box on the back
+    title: str = ""
+    tagline: str = ""
+    author: str = ""
+    text: str = ""
+    credits: list[str] = field(default_factory=list)
+    ai: str = ""  # how AI was used
+
+
+@dataclass
 class Page:
     number: int
     rows: list[Row]
     layout: str = ""  # the named layout it was written with, if any
+    matter: Matter | None = None  # only on a cover and a back page, which have one picture
+
+    @property
+    def name(self) -> str:
+        return self.matter.kind if self.matter else f"page-{self.number:02d}"
 
     def panels(self) -> Iterator[Panel]:
         """The panels that hold a picture, in reading order."""
@@ -64,7 +83,16 @@ class Page:
 @dataclass
 class Script:
     title: str
-    pages: list[Page]
+    pages: list[Page]  # of the story
+    cover: Page | None = None
+    back: Page | None = None
+    tagline: str = ""
+    author: str = ""
+
+    @property
+    def book(self) -> list[Page]:
+        """Every page in order, with the cover and the back page."""
+        return [p for p in (self.cover, *self.pages, self.back) if p]
 
 
 def _leaves(rows: list[Row]) -> Iterator[Panel]:

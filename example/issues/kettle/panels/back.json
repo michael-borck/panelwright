@@ -1,0 +1,18 @@
+{
+  "prompt": "1980s American adventure comic book art, realistic proportions, bold black brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright palette, simple uncluttered detail, no text. A small round wooden table seen from a little above with two plain tin cups on it, warm lamp light from one side, a curved white stone wall behind in shadow. The scene fills the whole image, right up to every edge.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "flux-2-klein-4b",
+  "size": [
+    864,
+    1216
+  ],
+  "seed": 1658934211,
+  "settings": {
+    "cfg_scale": 1,
+    "steps": 4
+  },
+  "refs": [],
+  "limn": "0.6.0",
+  "picture_sha256": "fc399105b99e14666bdf34b78f92a0f7d62996d05d9f651f6d9f0879f06b1323"
+}

@@ -48,7 +48,7 @@ def write_page_pngs(folder: Path, pages: list[ComposedPage], style: Style) -> li
     pdf = pypdfium2.PdfDocument(data.getvalue())
     try:
         for page, drawn in zip(pages, pdf, strict=True):
-            path = folder / f"page-{page.number:02d}.png"
+            path = folder / f"{page.name}.png"
             image = drawn.render(scale=style.dpi / 72).to_pil().convert("RGB")
             image.save(path, dpi=(style.dpi, style.dpi))
             paths.append(path)
@@ -61,7 +61,7 @@ def write_page_pngs(folder: Path, pages: list[ComposedPage], style: Style) -> li
 class Booklet:
     sheet: str
     sheets: int
-    blanks: int  # empty pages added at the end
+    blanks: int  # empty pages added to make fours
     trim: bool
 
 
@@ -73,6 +73,19 @@ def booklet_order(count: int) -> list[tuple[int, int]]:
         low, high = i + 1, total - i
         sides.append((high, low) if i % 2 == 0 else (low, high))
     return sides
+
+
+def for_folding(pages: list[ComposedPage]) -> list[ComposedPage | None]:
+    """The pages with blanks, None, to make fours. They go inside the covers, as in a shop's
+    comics, so that the back page is on the outside."""
+    spare = -len(pages) % 4
+    whole: list[ComposedPage | None] = list(pages)
+    if spare and pages[0].name == "cover":
+        whole.insert(1, None)
+        spare -= 1
+    end = len(whole) - (pages[-1].name == "back")
+    whole[end:end] = [None] * spare
+    return whole
 
 
 def choose_sheet(size: tuple[float, float], name: str | None) -> str:
@@ -108,12 +121,13 @@ def write_booklet_pdf(
     page_w, page_h = style.size
     left, top = w / 2 - page_w, (h - page_h) / 2
     trim = _trims(style.size, name)
-    order = booklet_order(len(pages))
+    whole = for_folding(pages)
+    order = booklet_order(len(whole))
     canvas = _canvas(target, (w, h), f"{title} (booklet)")
     for side in order:
         for n, x in zip(side, (left, w / 2), strict=True):
-            if n <= len(pages):
-                draw_page(Pen(canvas, h, x, top), pages[n - 1], style)
+            if page := whole[n - 1]:
+                draw_page(Pen(canvas, h, x, top), page, style)
         if trim:
             _marks(Pen(canvas, h), Rect(left, top, page_w * 2, page_h))
         canvas.showPage()

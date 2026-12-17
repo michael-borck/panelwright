@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -17,12 +17,14 @@ from reportlab.pdfgen.canvas import Canvas
 from .checks import ComicError
 from .layout import Placed, Rect, lay_out
 from .lettering import MM, ROUNDNESS, Box, set_words, text_width, use_font, wrap
-from .model import Page
+from .matter import LEADING, PAD, Block, set_matter
+from .model import Matter, Page
 from .project import Style, builtin_font
 from .trim import trimmed
 
 rl_config.useA85 = 0  # keep pictures as plain bytes: a quarter smaller
 PLACEHOLDER, PLACEHOLDER_INK = "#e4e4e4", "#777777"
+LEAST_DOTS = 140  # an inch. Fewer look soft in print
 OUTLINE = 0.3  # mm, round captions and balloons
 TAIL = 14.0  # mm, the longest a balloon's tail gets: it points at a far speaker, not all the way
 
@@ -36,6 +38,9 @@ class ComposedPage:
     boxes: list[Box]
     pictures: dict[str, ImageReader]  # by panel id
     warnings: list[str]
+    matter: Matter | None = None
+    blocks: list[Block] = field(default_factory=list)  # the words of a cover or a back page
+    name: str = ""
 
 
 def compose(page: Page, style: Style, root: Path, issue: Path) -> ComposedPage:
@@ -49,11 +54,15 @@ def compose(page: Page, style: Style, root: Path, issue: Path) -> ComposedPage:
         path = root / panel.picture if panel.picture else issue / "panels" / f"{panel.id}.png"
         if path.is_file():
             pictures[panel.id], dots = _crop(path, item.rect, panel.focus, style)
-            if dots < 150:
+            if dots < LEAST_DOTS:
                 warnings.append(f"{panel.id}: {path.name} prints at only {dots:.0f} dots an inch")
         elif panel.picture:
             raise ComicError(f"{panel.id}: there is no picture at {path}")
-    return ComposedPage(page.number, placed, boxes, pictures, warnings)
+    made = ComposedPage(page.number, placed, boxes, pictures, warnings, page.matter, name=page.name)
+    if page.matter:
+        made.blocks, more = set_matter(page.matter, style)
+        warnings += more
+    return made
 
 
 def _crop(path: Path, rect: Rect, focus: tuple[float, float], style: Style):
@@ -119,7 +128,8 @@ class Pen:
         self.c.drawImage(image, x, y, r.w * MM, r.h * MM)
 
     def text(self, lines: list[str], centre: tuple[float, float], font: str, size: float,
-             colour: str, leading: float, left: float | None = None) -> None:  # fmt: skip
+             colour: str, leading: float, left: float | None = None,
+             outline: str | None = None) -> None:  # fmt: skip
         """Lines centred up and down on a point. Centred across too, unless `left` is given."""
         self.c.setFillColor(HexColor(colour))
         self.c.setFont(font, size)
@@ -127,6 +137,11 @@ class Pen:
         step = size * leading / MM
         y = centre[1] - step * len(lines) / 2 + (step - (ascent - descent)) / 2 + ascent
         for line in lines:
+            if outline:
+                # Under the letters, so that it only shows outside them.
+                self.pen(outline, max(size * 0.2, 2.4) / MM)
+                self.c.setLineJoin(1)
+                self.c.drawCentredString(*self.xy(centre[0], y), line, mode=1)
             if left is None:
                 self.c.drawCentredString(*self.xy(centre[0], y), line)
             else:
@@ -146,19 +161,49 @@ def draw_page(pen: Pen, page: ComposedPage, style: Style) -> None:
             continue
         if item.panel.id in page.pictures:
             pen.image(page.pictures[item.panel.id], item.rect)
-        else:
+        elif not page.matter or page.matter.kind == "cover" or item.panel.scene:
             _placeholder(pen, item, page.boxes)
-        if style.border:
+        if style.border and not page.matter:
             pen.pen(style.ink, style.border)
             pen.rect(item.rect, stroke=True)
     for box in page.boxes:
         _draw_box(pen, box, style)
-    if style.page_numbers and style.margin >= 5:
+    for block in page.blocks:
+        _draw_block(pen, block, style)
+    if style.page_numbers and style.margin >= 5 and not page.matter:
         font = use_font(builtin_font("comic-neue"))
         pen.text(
             [str(page.number)], (sheet.w / 2, sheet.h - style.margin / 2), font, 7, style.ink, 1
         )
     pen.c.restoreState()
+
+
+def _draw_block(pen: Pen, block: Block, style: Style) -> None:
+    r, look = block.rect, style.lettering["title"]
+    if block.boxed:
+        pen.c.saveState()
+        pen.c.setFillColor(HexColor(style.paper))
+        pen.c.setFillAlpha(0.84)
+        x, y = pen.xy(r.x, r.bottom)
+        pen.c.roundRect(x, y, r.w * MM, r.h * MM, 3 * MM, fill=1, stroke=0)
+        pen.c.restoreState()
+    y = r.y + (PAD if block.boxed else 0)
+    for part in block.parts:
+        y += part.gap
+        centre = r.x + r.w / 2, y + part.high / 2
+        if block.boxed:
+            pen.text(part.lines, centre, part.font, part.size, style.ink, LEADING, left=r.x + PAD)
+        else:
+            pen.text(
+                part.lines,
+                centre,
+                part.font,
+                part.size,
+                look.colour,
+                part.leading,
+                outline=look.fill,
+            )
+        y += part.high
 
 
 def _placeholder(pen: Pen, item: Placed, boxes: list[Box]) -> None:

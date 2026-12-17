@@ -145,6 +145,28 @@ balloons:
 
 Words that do not fit are made smaller, down to `min_size`, and the tool says so. Words that still do not fit are left out, with a warning.
 
+## Cover and back page
+
+```yaml
+title: The Kettle
+tagline: "Keep the light. Mind the tea."
+author: "A name"
+cover:
+  at: top                # where the title goes: top, middle or bottom
+  scene: "..."           # and characters, things, refs, picture or focus, as a panel has
+pages: [...]
+back:
+  at: bottom             # where the see-through box goes
+  text: "What the story is about."
+  credits: ["Story: A name", "Thanks to a friend"]
+  ai: "How AI was used."
+  scene: "..."           # may be left out, for words on plain paper
+```
+
+Both are optional and stand outside the story, whose pages are still numbered from 1. Their one picture fills the page and is called `cover` or `back`, so `panel cover` makes it. The title's letters come from `title` under `lettering` in `style.yml`, where `fill` is the outline. Titles are printed by Panelwright, and the request for a cover's picture asks only for open background where the title goes.
+
+A folded booklet's blank pages go inside the cover and the back, as in a shop's comics. `book` says so when AI made pictures and the back page does not mention it. A new split of the story keeps both pages.
+
 ## Panel names
 
 `name: letter` gives a panel a name of its own, and its picture is then `panels/letter.png`. A panel without one uses its page and number, such as `p01-03`, so adding a panel in front of it would give its picture to the wrong panel. Name panels before making their pictures. `page` reports any picture that no panel uses.

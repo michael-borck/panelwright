@@ -264,14 +264,14 @@ function side() {
   const page = pages.find(p => p.number === ui.page);
   const stamp = JSON.stringify([state.issue.version, state.look.trim, page.panels.map(p => p.chosen)]);
   let hash = 0; for (const c of stamp) hash = (hash * 31 + c.charCodeAt(0)) | 0;
-  const go = n => { ui.page = n; draw(); };
+  const at = pages.indexOf(page), go = n => { ui.page = pages[n].number; adding = null; draw(); };
   const made = pages.flatMap(p => p.panels), full = made.filter(p => p.chosen || p.given).length;
   return [
     h('div', { class: 'row', style: { justifyContent: 'space-between' } },
       h('div', { class: 'row' },
-        h('button', { class: 'small', disabled: ui.page === 1, onclick: () => go(ui.page - 1) }, 'Back'),
-        h('span', {}, `Page ${ui.page} of ${pages.length}`),
-        h('button', { class: 'small', disabled: ui.page === pages.length, onclick: () => go(ui.page + 1) }, 'Next')),
+        h('button', { class: 'small', disabled: !at, onclick: () => go(at - 1) }, 'Back'),
+        h('span', {}, page.matter ? page.name : `Page ${page.number} of ${storyOf(state.issue).length}`),
+        h('button', { class: 'small', disabled: at === pages.length - 1, onclick: () => go(at + 1) }, 'Next')),
       h('span', { class: 'muted' }, `${full} of ${made.length} panels have a picture`)),
     h('div', { class: adding ? 'sheet adding' : 'sheet' },
       pageImage(`/api/page/${encodeURIComponent(state.issue.name)}/${ui.page}.png?v=${hash}`, ui.page),
@@ -419,6 +419,7 @@ function edgeHandle(page, e) {
 
 /** What can be done with the words picked on the page, or how to begin. */
 function onPage(page) {
+  if (page.matter) return h('p', { class: 'muted' }, 'Its words are under ', h('button', { class: 'link', onclick: () => { Object.assign(ui, { tab: 'Story', part: 'cover' }); draw(); } }, 'Cover and back'), ' on the Story tab. Click the page for its picture.');
   const w = heldOn(page), last = moves.at(-1), [x, y, wide, high] = w?.rect || [], still = busy.has('drag');
   const back = last?.version === state.issue.version && h('button', { class: 'small', disabled: still, onclick: async () => {
     if (await act('drag', () => call('POST', '/api/script', { issue: state.issue.name, text: last.undo, version: last.version }))) { moves.pop(); draw(); }
@@ -478,6 +479,7 @@ function jobList() {
 
 // Story
 
+const storyOf = issue => (issue?.pages || []).filter(p => !p.matter);  // without the cover and the back page
 const panelsOf = issue => (issue?.pages || []).flatMap(p => p.panels);
 const panelKey = p => `panel-${state.issue.name}-${p.id}`;
 const helps = need => state.helper.levels.indexOf(state.helper.level) >= state.helper.levels.indexOf(need);
@@ -487,12 +489,12 @@ const sends = what => h('p', { class: 'muted' }, `${what} will be sent to ${stat
 function Story() {
   const issue = state.issue;
   if (!issue) return h('div', { class: 'card' }, h('p', {}, 'This project has no script yet.'));
-  const parts = { story: 'Your story', pages: 'Pages and panels', file: 'As a file' };
+  const parts = { story: 'Your story', pages: 'Pages and panels', cover: 'Cover and back', file: 'As a file' };
   const part = parts[ui.part] ? ui.part : 'story';
   return [
     h('div', { class: 'chips', style: { marginBottom: '16px' } }, Object.entries(parts).map(([k, name]) =>
       h('button', { 'aria-pressed': String(k === part), 'data-key': `part-${k}`, onclick: () => { ui.part = k; draw(); } }, name))),
-    ...{ story: StoryText, pages: StoryPages, file: StoryFile }[part](issue)].flat().filter(Boolean);
+    ...{ story: StoryText, pages: StoryPages, cover: StoryCover, file: StoryFile }[part](issue)].flat().filter(Boolean);
 }
 
 function StoryText(issue) {
@@ -590,10 +592,10 @@ function StoryPages(issue) {
     if (made.name) ui.open = made.name;
     if (what.endsWith('-remove')) toast(what === 'page-remove' ? 'Page removed.' : 'Panel removed. Its pictures are still in the folder.', undo(made));
   });
-  const last = issue.pages.length;
+  const last = storyOf(issue).length;
   return [
-    ...issue.pages.map(p => h('div', { class: 'card' },
-      h('div', { class: 'row' }, h('h2', { class: 'grow' }, h('button', { class: 'link', title: 'Show this page', onclick: () => { ui.page = p.number; draw(); } }, `Page ${p.number}`)),
+    ...storyOf(issue).map(p => h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, h('button', { class: 'link', title: 'Show this page', onclick: () => { ui.page = p.number; draw(); } }, p.name)),
         h('label', { class: 'row muted' }, 'Layout', h('select', { 'data-key': `layout-${p.number}`, onchange: e => move('layout', { page: p.number, layout: e.target.value }) },
           !p.layout && h('option', { value: '', selected: true, disabled: true }, 'its own'),
           p.layouts.map(n => h('option', { value: n, selected: n === p.layout }, n)))),
@@ -614,6 +616,7 @@ function panelRow(q, page) {
     q.captions.map(w => h('span', {}, w.text)), q.balloons.map(w => h('span', {}, w.who && h('strong', {}, `${w.who}: `), w.text)));
 }
 
+/** Without `move` it is the picture of a cover or a back page, which has no other panels round it. */
 function panelEditor(q, move) {
   const key = panelKey(q), base = holds(q), now = drafts[key]?.now || base, changed = key in drafts, at = `${key}:`;
   /** Change the draft. Typing does not draw the screen again, or it would be slow and lose its place. */
@@ -650,7 +653,7 @@ function panelEditor(q, move) {
   const offer = offers[key], place = { position: q.position };
   const save = () => act(key, async () => { await savePanel(q.id); delete drafts[key]; delete offers[key]; });
   return h('div', { class: 'panel open' },
-    h('div', { class: 'row' }, h('label', { class: 'row grow' }, 'Name', h('input', { class: 'grow', 'data-key': `${at}name`, value: now.name, placeholder: q.position, oninput: typed((d, v) => { d.name = v; }) })),
+    !move ? null : h('div', { class: 'row' }, h('label', { class: 'row grow' }, 'Name', h('input', { class: 'grow', 'data-key': `${at}name`, value: now.name, placeholder: q.position, oninput: typed((d, v) => { d.name = v; }) })),
       h('button', { class: 'small', 'aria-label': 'Move this panel earlier', onclick: () => move('panel-up', place) }, '↑'),
       h('button', { class: 'small', 'aria-label': 'Move this panel later', onclick: () => move('panel-down', place) }, '↓'),
       h('button', { class: 'small', onclick: () => { ui.open = null; draw(); } }, 'Close')),
@@ -662,17 +665,59 @@ function panelEditor(q, move) {
       offer && h('div', { class: 'offer' }, h('p', {}, offer.scene), h('p', { class: 'muted' }, offer.why),
         h('div', { class: 'row' }, h('button', { class: 'small primary', onclick: () => { delete offers[key]; set(d => { d.scene = offer.scene; }); } }, 'Use it'), h('button', { class: 'small', onclick: () => { delete offers[key]; draw(); } }, 'No thanks')))),
     who('character', 'characters'), who('thing', 'things'),
-    words('captions', 'Caption'), words('balloons', 'Balloon'),
-    h('div', { class: 'row' }, h('button', { class: 'small', onclick: () => set(d => { d.captions.push({ text: '', was: null }); }) }, '+ Caption'),
+    move && [words('captions', 'Caption'), words('balloons', 'Balloon')],
+    move && h('div', { class: 'row' }, h('button', { class: 'small', onclick: () => set(d => { d.captions.push({ text: '', was: null }); }) }, '+ Caption'),
       h('button', { class: 'small', onclick: () => set(d => { d.balloons.push({ text: '', who: d.characters[0]?.name || '', kind: 'speech', was: null }); }) }, '+ Balloon')),
     h('div', { class: 'row' },
-      changed && h('button', { class: 'primary', disabled: busy.has(key), onclick: save }, 'Save panel'),
+      changed && h('button', { class: 'primary', disabled: busy.has(key), onclick: save }, move ? 'Save panel' : 'Save picture'),
       changed && h('button', { onclick: () => { delete drafts[key]; draw(); } }, 'Undo my changes'),
       !changed && h('button', { onclick: () => { Object.assign(ui, { tab: 'Pictures', panel: q.id }); draw(); } }, 'Go to its picture'),
-      h('button', { onclick: () => move('panel-add', place) }, '+ Panel after this'),
-      h('button', { onclick: () => move('panel-remove', place) }, 'Remove panel')));
+      move && h('button', { onclick: () => move('panel-add', place) }, '+ Panel after this'),
+      move && h('button', { onclick: () => move('panel-remove', place) }, 'Remove panel')));
 }
 const issue_ = () => state.issue.name;
+
+// The cover and the back page
+
+function StoryCover(issue) {
+  if (issue.error) return [h('div', { class: 'card' }, h('p', { class: 'bad' }, issue.error), h('p', { class: 'muted' }, 'Put it right under “As a file”.'))];
+  const cover = issue.pages.find(p => p.number === 0), back = issue.pages.find(p => p.number === -1);
+  const set = (part, values) => call('POST', '/api/cover', { issue: issue.name, version: state.issue.version, part, values });
+  const line = (part, key, saved, more) => field(`cover-${issue.name}-${part}-${key}`, saved, { rows: 1, save: text => set(part, { [key]: text }), ...more });
+  const start = (part, page) => act('cover', async () => { await saveAll(); await set(part, {}); ui.page = page; });
+  const remove = part => act('cover', async () => {
+    await saveAll();
+    const made = await set(part, null);
+    ui.page = 1; toast(`${part === 'cover' ? 'Cover' : 'Back page'} removed. Its pictures are still in the folder.`, undo(made));
+  });
+  const where = (part, page, label) => h('label', { class: 'row muted' }, label, h('select', { 'data-key': `at-${part}`, onchange: e => act('cover', async () => { await set(part, { at: e.target.value }); ui.page = page.number; }) },
+    ['top', 'middle', 'bottom'].map(a => h('option', { value: a, selected: a === page.matter.at }, a))));
+  const head = (name, part, page) => h('div', { class: 'row' }, h('h2', { class: 'grow' }, page ? h('button', { class: 'link', title: 'Show this page', onclick: () => { ui.page = page.number; draw(); } }, name) : name),
+    page && h('button', { class: 'small', onclick: () => remove(part) }, `Remove ${name.toLowerCase()}`));
+  const draft = () => act('cover', async () => {
+    const { text } = await call('GET', `/api/ai-note/${encodeURIComponent(issue.name)}`);
+    if (text) drafts[`cover-${issue.name}-back-ai`] = text; else toast('No picture here has a record of an AI model, so there is nothing to go on. Please write it yourself.');
+  });
+  const m = back?.matter;
+  return [
+    h('div', { class: 'card' }, h('h2', {}, 'Title'),
+      line('', 'title', issue.title_own, { label: 'Title', single: true }), line('', 'tagline', issue.tagline, { label: 'Tagline: one short line under the title', single: true }),
+      line('', 'author', issue.author, { label: 'Author, as it should be printed', single: true }),
+      !cover && h('p', { class: 'muted' }, 'These are printed on the cover.')),
+    h('div', { class: 'card' }, head('Cover', 'cover', cover),
+      cover ? [where('cover', cover, 'Title at the'), panelEditor(cover.panels[0])]
+        : [h('p', { class: 'muted' }, 'One picture that fills the page, with the title, tagline and author over it. The story starts on page 1, after it.'),
+          h('div', {}, h('button', { class: 'primary', disabled: busy.has('cover'), onclick: () => start('cover', 0) }, '+ Add a cover'))]),
+    h('div', { class: 'card' }, head('Back page', 'back', back),
+      back ? [line('back', 'text', m.text, { label: 'What the story is about, or a few last words', rows: 3 }),
+        line('back', 'credits', m.credits.join('\n'), { label: 'Credits and thanks, one on each line', rows: 4, hint: 'Such as “Story: Ana Silva” or “Thanks to Grandad”.', save: text => set('back', { credits: text.split('\n') }) }),
+        line('back', 'ai', m.ai, { label: 'How AI was used', rows: 4, hint: 'Panelwright knows which models made the pictures, and nothing about how the story was written. If AI helped with the words, say so here.' }),
+        h('div', {}, h('button', { class: 'small', onclick: draft }, 'Draft it from the pictures\' records')),
+        where('back', back, 'Words at the'),
+        h('p', { class: 'muted' }, 'A picture behind the words is up to you. They are printed on a see-through box.'), panelEditor(back.panels[0])]
+        : [h('p', { class: 'muted' }, 'A few words about the story, credits and thanks, and how AI was used, on a see-through box. It is the outside back of the printed booklet.'),
+          h('div', {}, h('button', { class: 'primary', disabled: busy.has('cover'), onclick: () => start('back', -1) }, '+ Add a back page'))])];
+}
 
 const begun = {};  // the version each draft of the file was begun from
 function StoryFile(issue) {
@@ -887,7 +932,7 @@ function Pictures() {
     panel.cast.length > 0 && h('div', { class: 'chips' }, panel.cast.map(c => h('button', { onclick: () => go(c) }, [c.name, c.look, c.view].filter(Boolean).join(', ')))),
     panel.refs.length > 0 && h('p', { class: 'muted' }, `Made to match: ${panel.refs.join(', ')}`),
     panel.words.length > 0 && h('p', { class: 'muted' }, `Words on it: ${panel.words.map(w => `“${w}”`).join(' ')}`));
-  return [refsWarning() || '', h('div', { class: 'card' }, issue.pages.map(p => h('div', { class: 'row' }, h('h3', { style: { width: '60px' } }, `Page ${p.number}`),
+  return [refsWarning() || '', h('div', { class: 'card' }, issue.pages.map(p => h('div', { class: 'row' }, h('h3', { style: { width: '84px' } }, p.name),
       h('div', { class: 'chips' }, p.panels.map(q => h('button', { 'aria-pressed': String(q.id === panel.id), onclick: () => open({ ...q, page: p.number }) },
         h('span', { class: q.chosen || q.given ? 'dot made' : 'dot' }), q.id)))))),
     h('div', { class: 'card' },
@@ -900,11 +945,14 @@ function Pictures() {
 
 // Book
 
+const toCover = name => h('button', { class: 'link', onclick: () => { Object.assign(ui, { tab: 'Story', part: 'cover' }); draw(); } }, name);
 function Book() {
   const issue = state.issue, all = issue?.pages.flatMap(p => p.panels) || [];
   const missing = all.filter(p => !p.chosen && !p.given);
   return h('div', { class: 'card' }, h('h2', {}, 'Book'),
     h('p', { class: 'muted' }, 'A PDF to read, and a booklet to print, fold and staple. Both can be made again at any time.'),
+    issue && !issue.error && !(issue.pages.some(p => p.number === 0) && issue.pages.some(p => p.number === -1)) && h('p', {}, 'It has no ', [!issue.pages.some(p => p.number === 0) && 'cover', !issue.pages.some(p => p.number === -1) && 'back page'].filter(Boolean).join(' or '), ' yet. ', toCover('Add one')),
+    issue?.ai_made > 0 && !issue.pages.some(p => p.matter?.ai) && h('p', {}, `AI made ${many(issue.ai_made, 'picture')} in it, and the book does not say so. `, toCover('Say how AI was used')),
     missing.length > 0 && h('p', {}, `${missing.length} panel${missing.length === 1 ? ' has' : 's have'} no picture yet and will show a grey box: ${missing.map(p => p.id).join(', ')}.`),
     h('div', {}, h('button', { class: 'primary', disabled: !all.length || busy.has('book'), onclick: () => act('book', async () => { book = await call('POST', '/api/book', { issue: issue.name }); }) }, busy.has('book') ? 'Making the book…' : 'Make the book')),
     book && h('div', { class: 'stack' },

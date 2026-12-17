@@ -26,7 +26,7 @@ def kettle(app):  # noqa: F811
             return found
 
         def page(self, number):
-            return self.look()["pages"][number - 1]
+            return next(p for p in self.look()["pages"] if p["number"] == number)
 
         def words(self, number, text):
             return next(w for w in self.page(number)["words"] if text in w["text"])
@@ -108,7 +108,7 @@ def test_letters_and_shapes_change(kettle):
 
 
 def test_words_are_added_changed_and_removed(kettle):
-    first = kettle.look()["pages"][1]["words"]
+    first = kettle.page(2)["words"]
     made = ok(kettle.post("/api/words", page=2, list="balloons", to=[0.5, 0.3]))
     assert made["spot"] == {"holder": "p02-01", "list": "balloons", "index": 1}
     new = kettle.words(2, "New words")
@@ -117,7 +117,7 @@ def test_words_are_added_changed_and_removed(kettle):
     kettle.place(2, "New words", "text", text="yes: no")
     assert kettle.words(2, "yes: no")
     kettle.place(2, "yes: no", "remove")
-    assert kettle.look()["pages"][1]["words"] == first
+    assert kettle.page(2)["words"] == first
     made = ok(kettle.post("/api/words", page=3, list="captions", to=[0.8, 0.5]))
     assert made["spot"] == {"holder": "p03-03", "list": "captions", "index": 0}  # its first
     kettle.place(3, "New words", "remove")

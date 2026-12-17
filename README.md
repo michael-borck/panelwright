@@ -56,6 +56,10 @@ The Story tab splits a story in one of two ways. You see the result before it be
 - **One panel for each paragraph** uses plain rules on your own computer. `Page 2` on a line starts a page, `(round brackets)` say what a picture shows, and `Keeper: Still whistling.` is a balloon. It leaves the scenes for you to write.
 - **Split it with AI** also plans the pages, writes the scenes and describes new characters. It is told to copy your words, and Panelwright checks: any caption or balloon with words that are not in your story is marked, and sentences left out are listed.
 
+### The cover and the back page
+
+Under "Cover and back" on the Story tab, give the comic a title, a tagline and an author, and add a cover, a back page or both. A cover is one picture that fills the page, with those words over it. The back page has room for a few words about the story, credits and thanks, and how AI was used, on a see-through box. A button drafts the AI note from the records kept beside the pictures. It knows which models made them and nothing about how the story was written, so add that yourself.
+
 ### AI help
 
 Off by default, and nothing is sent while it is off. There are three levels: `tutor` answers questions about your comic, `suggest` also proposes a scene for a panel, and `write` also splits a story.
@@ -104,7 +108,7 @@ To fill a panel by hand, save a picture as `issues/01/panels/p01-03.png` (page 1
 
 ## Print
 
-Print the booklet at actual size, double-sided, flipped on the short edge.
+Print the booklet at actual size, double-sided, flipped on the short edge. Its pages come in fours, and any blank ones go just inside the cover and the back.
 
 To run the tests: `uv run pytest`.
 

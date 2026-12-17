@@ -121,6 +121,14 @@ def load_style(path: Path) -> Style:
     defaults = {
         "caption": {"font": "comic-neue", "size": 8, "fill": "#fff7d6"},
         "balloon": {"font": "comic-neue", "size": 8, "fill": "#ffffff"},
+        # On a cover. `fill` is the outline round its letters.
+        "title": {
+            "font": "comic-neue-bold",
+            "size": 54,
+            "fill": "#111111",
+            "colour": "#ffffff",
+            "caps": True,
+        },
     }
     given = data.get("lettering") or {}
     given = problems.mapping(given, set(given), "lettering")  # any name may be added here

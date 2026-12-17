@@ -41,6 +41,13 @@ TIMEOUT = 600  # seconds. The first picture after a server starts can take minut
 _loaded: tuple[str, str] | None = None  # the service and model last asked, by this program
 _numbering = threading.Lock()  # the app makes a picture while a person uploads another
 
+ROOM = {
+    "top": "Seen from far enough back that every figure and object is in the lower two thirds of "
+    "the image, with only open background above them",
+    "bottom": "Every figure and object is in the upper two thirds of the image, with only open "
+    "ground below them",
+}
+
 
 @dataclass
 class Order:
@@ -170,12 +177,16 @@ def order_panel(
         )
     # Comic styles make a model draw a panel's frame and the paper round it. That is our job.
     whole = "The scene fills the whole image, right up to every edge"
-    order.prompt = _sentences(style.words, panel.scene, *cast, *matches, whole)
+    # Room for the title. Saying what it is for would make a model write there, and asking for a
+    # plain area makes it leave one blank.
+    covers = script.cover and panel in script.cover.panels()
+    room = ROOM.get(script.cover.matter.at, "") if covers else ""
+    order.prompt = _sentences(style.words, panel.scene, *cast, *matches, room, whole)
     return order
 
 
 def _panel_or_file(ref: str, panel: Panel, script: Script, project: Project, issue: Path) -> Path:
-    for other in (p for page in script.pages for p in page.panels()):
+    for other in (p for page in script.book for p in page.panels()):
         if ref in (other.id, other.position):
             if other is panel:
                 raise ComicError(f"{panel.id} cannot be its own reference")

@@ -18,6 +18,7 @@ from .arts import ARTS
 from .characters import BASE, THING_VIEWS, VIEWS, load_look
 from .checks import ComicError
 from .layout import Placed, lay_out
+from .matter import made_by_models
 from .project import Project, Style, create_project
 from .render import ComposedPage, compose
 from .script import Script, load_script
@@ -122,7 +123,7 @@ def check(issue: str | None = ISSUE, project: Path | None = PROJECT) -> None:
     style, folder = comic.style(), comic.issue(issue)
     script = load_script(folder / "script.yml")
     found = script_advice(script, comic)
-    for p in script.pages:
+    for p in script.book:
         found += compose(p, style, comic.root, folder).warnings
     for line in found:
         typer.echo(f"- {line}")
@@ -133,7 +134,9 @@ def check(issue: str | None = ISSUE, project: Path | None = PROJECT) -> None:
 @explained
 def page(
     issue: str | None = ISSUE,
-    number: int | None = typer.Option(None, "--page", "-n", help="Build only this page."),
+    number: int | None = typer.Option(
+        None, "--page", "-n", help="Build only this page. 0 is the cover."
+    ),
     project: Path | None = PROJECT,
 ) -> None:
     """Check the script and lay out its pages. Panels with no picture get a placeholder."""
@@ -141,8 +144,8 @@ def page(
     out = folder / "pages"
     paths = books.write_page_pngs(out, pages, style)
     if number is None:  # pages the script no longer has
-        for old in out.glob("page-*.png"):
-            if old not in paths:
+        for old in (*out.glob("page-*.png"), out / "cover.png", out / "back.png"):
+            if old not in paths and old.is_file():
                 old.unlink()
     typer.echo(f"{len(paths)} page{'s' * (len(paths) != 1)} in {out}")
 
@@ -172,7 +175,9 @@ def book(
     if made.trim:
         typer.echo("  Fold and staple, then trim to the corner marks")
     if made.blanks:
-        typer.echo(f"  {made.blanks} blank at the end, because a booklet's pages come in fours")
+        typer.echo(f"  {made.blanks} blank, because a booklet's pages come in fours")
+    if made_by_models(script, folder)[1] and not (script.back and script.back.matter.ai):
+        typer.echo("The book does not say that AI made pictures in it. `ai:` under `back:` can")
 
 
 COUNT = typer.Option(None, "--count", "-c", min=1, max=20, help="How many pictures to make.")
@@ -375,11 +380,11 @@ def regenerate(
 
 
 def _find_panel(script: Script, name: str, style: Style) -> Placed:
-    for p in script.pages:
+    for p in script.book:
         for item in lay_out(p, style.size, style.margin, style.gutter):
             if not item.panel.rows and name in (item.panel.id, item.panel.position):
                 return item
-    ids = ", ".join(item.id for p in script.pages for item in p.panels())
+    ids = ", ".join(item.id for p in script.book for item in p.panels())
     raise ComicError(f"there is no panel '{name}'. The script has: {ids}")
 
 
@@ -458,7 +463,7 @@ def _compose(
     style = project.style()
     folder = project.issue(issue)
     script = load_script(folder / "script.yml")
-    wanted = [p for p in script.pages if number in (None, p.number)]
+    wanted = [p for p in script.book if number in (None, p.number)]
     if not wanted:
         raise ComicError(f"there is no page {number}. The script has {len(script.pages)}")
     pages = [compose(p, style, project.root, folder) for p in wanted]
@@ -466,7 +471,7 @@ def _compose(
         for warning in composed.warnings:
             typer.secho(f"Check {warning}", fg="yellow", err=True)
     if number is None:
-        ids = {panel.id for p in script.pages for panel in p.panels()}
+        ids = {panel.id for p in script.book for panel in p.panels()}
         for picture in sorted((folder / "panels").glob("[!.]*.png")):
             if picture.stem not in ids:
                 typer.secho(f"Check {picture}: no panel uses this picture", fg="yellow", err=True)

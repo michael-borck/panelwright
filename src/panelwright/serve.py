@@ -8,7 +8,7 @@ from __future__ import annotations
 import io
 import re
 import threading
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from importlib import resources
 from pathlib import Path
 from urllib.parse import quote
@@ -29,13 +29,15 @@ from .checks import ComicError, read_yaml
 from .direct import handles
 from .edit import replace_file, set_scene, set_values
 from .layout import Placed, lay_out
+from .matter import made_by_models
 from .project import Project, load_style
 from .queue import Queue
 from .render import compose
-from .script import load_script
+from .script import BACK, COVER, load_script
 from .story_api import Changed, Story, add_story, layouts, panel_state
 from .story_api import version as _version
 
+NAMES = {COVER: "Cover", BACK: "Back page"}
 HERE = {"127.0.0.1", "localhost"}
 HEADER = "x-panelwright"  # another site cannot add this without being asked first, and is refused
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
@@ -161,7 +163,7 @@ def create_app(project: Project) -> FastAPI:
             raise ComicError(f"unknown kind of picture '{slot.kind}'")
         folder = project.issue(slot.issue)
         style = project.style()
-        for p in load_script(folder / "script.yml").pages:
+        for p in load_script(folder / "script.yml").book:
             for item in lay_out(p, style.size, style.margin, style.gutter):
                 if not item.panel.rows and item.panel.id == slot.name:
                     return Place(
@@ -221,7 +223,9 @@ def create_app(project: Project) -> FastAPI:
             script, style = load_script(path), project.style()
             state["title"] = script.title or name
             state["advice"] = script_advice(script, project)
-            for p in script.pages:
+            state |= {"title_own": script.title, "tagline": script.tagline, "author": script.author}
+            state["ai_made"] = made_by_models(script, folder)[1]
+            for p in script.book:
                 panels, across = [], []
                 placed = lay_out(p, style.size, style.margin, style.gutter)
                 for item in placed:
@@ -267,6 +271,8 @@ def create_app(project: Project) -> FastAPI:
                 state["pages"].append(
                     {
                         "number": p.number,
+                        "name": NAMES.get(p.number, f"Page {p.number}"),
+                        "matter": p.matter and asdict(p.matter),
                         "panels": panels,
                         "across": across,  # words over a group of panels
                         "layout": p.layout,
@@ -356,7 +362,7 @@ def create_app(project: Project) -> FastAPI:
         folder = project.issue(issue)
         style = replace(project.style(), dpi=PREVIEW_DPI)
         script = load_script(folder / "script.yml")
-        found = next((p for p in script.pages if p.number == number), None)
+        found = next((p for p in script.book if p.number == number), None)
         if found is None:
             raise ComicError(f"there is no page {number}")
         with drawing:
@@ -485,7 +491,7 @@ def create_app(project: Project) -> FastAPI:
         out = folder / "book"
         reading, booklet = out / f"{folder.name}.pdf", out / f"{folder.name}-booklet.pdf"
         with drawing:
-            pages = [compose(p, style, root, folder) for p in script.pages]
+            pages = [compose(p, style, root, folder) for p in script.book]
             books.choose_sheet(style.size, None)
             out.mkdir(exist_ok=True)
             title = script.title or folder.name

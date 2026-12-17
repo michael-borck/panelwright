@@ -13,6 +13,7 @@ from .checks import ComicError
 from .model import Panel, Script
 from .pictures import MOST_REFS
 from .project import Project
+from .script import BACK
 
 SHORT = 10  # words in a scene
 WORDY = 40  # words in a panel's captions and balloons together
@@ -67,13 +68,15 @@ def scene_advice(panel: Panel) -> list[str]:
 def script_advice(script: Script, project: Project) -> list[str]:
     advice = []
     unnamed, looks = [], {}
-    for page in script.pages:
+    for page in script.book:
         for panel in page.panels():
+            if page.number == BACK and not panel.scene:
+                continue  # a back page may have words alone
             advice += [f"{panel.id}: {a}" for a in scene_advice(panel)]
             spoken = sum(len(w.text.split()) for w in panel.words)
             if spoken > WORDY:
                 advice.append(f"{panel.id}: {spoken} words to read. Could some go?")
-            if panel.id == panel.position and not panel.picture:
+            if panel.id == panel.position and not panel.picture and not page.matter:
                 unnamed.append(panel.id)
             for kind, cast in (("character", panel.characters), ("thing", panel.things)):
                 for c in cast:
@@ -99,8 +102,9 @@ def script_advice(script: Script, project: Project) -> list[str]:
             f"{len(unnamed)} panels have no name, so adding a panel could move their pictures: "
             + ", ".join(unnamed)
         )
-    if len(script.pages) % 4:
+    if len(script.book) % 4:
+        covers = " with the cover and the back" if script.cover and script.back else ""
         advice.append(
-            f"{len(script.pages)} pages. A folded booklet's pages come in fours, so the rest are blank"
+            f"{len(script.book)} pages{covers}. A folded booklet's pages come in fours, so the rest are blank"
         )
     return advice

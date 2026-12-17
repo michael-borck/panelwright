@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 from ruamel.yaml import YAML
-from ruamel.yaml.comments import CommentedSeq
+from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
@@ -82,6 +82,60 @@ def set_values(
     _edit(path, change, check)
 
 
+OWN = ("title", "tagline", "author", "cover", "pages", "back")  # in the order they are written
+COVER_KEYS = {"": OWN[:3], "cover": ("at",), "back": ("at", "text", "credits", "ai")}
+
+
+def set_cover(path: Path, part: str, values: dict | None, check: Callable[[Path], object]) -> None:
+    """Change the book's own words, or those of its cover or back page. None removes the page,
+    and any values at all make it. What it shows is changed as a panel's scene is."""
+    if part not in COVER_KEYS or (not part and values is None):
+        raise ComicError(f"unknown part '{part}'")
+
+    def put(data: dict, key: str, value, order: tuple[str, ...]) -> None:
+        if not value:
+            data.pop(key, None)
+            return
+        if isinstance(value, str):
+            value = word(value) if key == "at" else DoubleQuotedScalarString(value)
+        elif isinstance(value, list):
+            value = [DoubleQuotedScalarString(v) for v in value]
+        if key in data:
+            data[key] = value
+            return
+        after = order[order.index(key) + 1 :]
+        place = next((i for i, k in enumerate(data) if k in after), len(data))
+        data.insert(place, key, value)
+
+    def change(data: dict) -> None:
+        if part and values is None:
+            data.pop(part, None)
+            return
+        if part and not data.get(part):
+            data.pop(part, None)
+            put(data, part, CommentedMap(at="top" if part == "cover" else "bottom"), OWN)
+        for key, value in values.items():
+            if key not in COVER_KEYS[part]:
+                raise ComicError(f"unknown part '{key}'")
+            put(data[part] if part else data, key, value, COVER_KEYS[part] if part else OWN)
+
+    _edit(path, change, check)
+
+
+def keep_covers(text: str, old: str) -> str:
+    """A new script with the cover, back page and credits of the one it replaces."""
+    kept = new_yaml()
+    new, before = kept.load(text), kept.load(old)
+    for key in ("tagline", "author", "cover"):
+        if key in before:
+            new.insert(list(new).index("pages"), key, before[key])
+    if "back" in before:
+        new["back"] = before["back"]
+    out = io.StringIO()
+    kept.dump(new, out)
+    return out.getvalue()
+
+
 def set_scene(path: Path, position: str, scene: str, check: Callable[[Path], object]) -> None:
     """Change the scene of the panel at a position such as p01-03."""
 
@@ -100,8 +154,8 @@ class Spot:
 
     page: int  # from 0
     position: str
-    within: list
-    index: int
+    within: list | dict
+    index: int | str
     above: list[tuple[list, int]]  # the rows and groups it is inside, outermost first
 
     @property
@@ -115,6 +169,11 @@ def spots(data: dict) -> Iterator[Spot]:
         for n, spot in enumerate(_leaves(page, number, []), start=1):
             spot.position = f"p{number + 1:02d}-{n:02d}"
             yield spot
+
+
+def _covers(data: dict) -> list[Spot]:
+    """The cover and the back page, which hold one picture each and are no part of the story."""
+    return [Spot(-1, key, data, key, []) for key in ("cover", "back") if data.get(key)]
 
 
 def _leaves(holder: dict, page: int, above: list) -> Iterator[Spot]:
@@ -132,7 +191,7 @@ def _leaves(holder: dict, page: int, above: list) -> Iterator[Spot]:
 
 
 def find(data: dict, position: str) -> Spot:
-    for spot in spots(data):
+    for spot in (*_covers(data), *spots(data)):
         if spot.position == position:
             return spot
     raise ComicError(f"there is no panel {position} any more")
@@ -152,7 +211,7 @@ def name_panels(path: Path, names: Callable[[dict, set[str]], str], check) -> di
             if "name" not in s.panel:
                 s.panel["name"] = given[s.position] = word(names(s.panel, taken))
             now[s.position] = s.panel["name"]
-        _rename_refs(every, now)
+        _rename_refs([*_covers(data), *every], now)
 
     _edit(path, change, check)
     return given
@@ -174,7 +233,7 @@ def set_panel(path: Path, position: str, new: dict, check: Callable[[Path], obje
         old = str(panel.get("name") or position)
         if new["name"] and new["name"] != old:
             name = panel["name"] = word(new["name"])
-            _rename_refs(list(spots(data)), {old: name, position: name})
+            _rename_refs([*_covers(data), *spots(data)], {old: name, position: name})
         _set_or_drop(panel, "scene", new["scene"] and DoubleQuotedScalarString(new["scene"]))
         for key in ("characters", "things"):
             before = list(panel.get(key) or [])

@@ -1,5 +1,12 @@
 # A four-page example.
 title: The Kettle
+tagline: "Keep the light. Mind the tea."
+author: "An example made with Panelwright"
+cover:
+  at: top
+  characters: [{name: keeper, look: oilskins, view: front}]
+  things: [kettle]
+  scene: "the keeper stands on a bare dark rock at night in heavy rain, holding up the old blue kettle in one hand as if it were a lantern, steam blowing from its spout. A tall lighthouse stands far behind with its beam crossing a dark stormy sky"
 
 pages:
   - layout: splash
@@ -70,3 +77,11 @@ pages:
             scene: seen from above, a thick old log book open at two blank pages on a wooden table, a pencil lying across it, warm lamp light
             captions:
               - {text: "Lamp lit. Wind south. Tea at nine.", style: hand, at: bottom}
+
+back:
+  at: top
+  text: "A keeper, a lamp, and a kettle that will not wait."
+  scene: "a small round wooden table seen from a little above with two plain tin cups on it, warm lamp light from one side, a curved white stone wall behind in shadow"
+  credits:
+    - "Lettering fonts: Comic Neue, by the Comic Neue Project Authors, and Patrick Hand, by Patrick Wagesreiter"
+  ai: "The pictures were made with an AI image model (flux-2-klein-4b). The lettering and the page layouts were not made by the image model. An AI language model wrote the story and the scenes, and chose most of the pictures."

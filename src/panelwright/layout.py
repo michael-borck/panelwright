@@ -48,6 +48,8 @@ def lay_out(page: Page, size: tuple[float, float], margin: float, gutter: float)
     """Every panel with its place, in reading order. Panels that hold rows come after their own
     panels, so words that belong to the whole group are set last."""
     placed: list[Placed] = []
+    if page.matter:
+        margin = 0  # its picture goes to the edges
     _rows(page.rows, Rect(0, 0, *size).inset(margin), gutter, placed)
     for p in placed:
         if p.rect.w < 5 or p.rect.h < 5:

@@ -1,0 +1,27 @@
+{
+  "prompt": "1980s American adventure comic book art, realistic proportions, bold black brush and pen inks, heavy solid black shadows, flat unshaded colours from a small bright palette, simple uncluttered detail, no text. The keeper stands on a bare dark rock at night in heavy rain, holding up the old blue kettle in one hand as if it were a lantern, steam blowing from its spout. A tall lighthouse stands far behind with its beam crossing a dark stormy sky. Keeper is the character in reference picture 1, unchanged: a lighthouse keeper of about sixty, lean, with a short white beard and heavy eyebrows, a long yellow oilskin coat, a yellow sou'wester hat, black rubber boots. Kettle is the object in reference picture 2, unchanged: an old round enamel kettle, dusty blue and a little chipped, a short curved spout, a flat blue lid with a round black knob, and an arched wire handle with a wooden grip. Seen from far enough back that every figure and object is in the lower two thirds of the image, with only open background above them. The scene fills the whole image, right up to every edge.",
+  "negative": "text, letters, numbers, words, speech balloon, logo, watermark, signature, frame, border, photo, 3d render, painting, smooth gradients, glossy, anime, caricature, stained paper, torn paper",
+  "provider": "swarmui",
+  "model": "flux-2-klein-4b",
+  "size": [
+    864,
+    1216
+  ],
+  "seed": 1294064003,
+  "settings": {
+    "cfg_scale": 1,
+    "steps": 4
+  },
+  "refs": [
+    {
+      "path": "characters/keeper/oilskins/ref_front.png",
+      "sha256": "09b1156c9774b7841522507f6e11f7524a1e6b27c1de90fc1ad3c81abde06f8f"
+    },
+    {
+      "path": "things/kettle/base.png",
+      "sha256": "a3e9f1add7939b817a1ba617c7b9dc5707786051eb362df7549101d11a6f4200"
+    }
+  ],
+  "limn": "0.6.0",
+  "picture_sha256": "c23f15bf9f0923bfcb6e4fd1fb3c050d2fb20072ee4fe95fc959983a41c61a5c"
+}

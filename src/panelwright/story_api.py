@@ -17,7 +17,16 @@ from . import story as stories
 from .characters import FOLDERS, add_cast
 from .checks import ComicError
 from .direct import Spot, add_words, change_words, move_edge
-from .edit import name_panels, rearrange, replace_file, set_panel, set_values
+from .edit import (
+    keep_covers,
+    name_panels,
+    rearrange,
+    replace_file,
+    set_cover,
+    set_panel,
+    set_values,
+)
+from .matter import draft_ai_note
 from .model import Panel, Script
 from .presets import PRESETS, fits
 from .project import Project
@@ -105,6 +114,11 @@ class EdgeMove(Versioned):
     page: int
     path: list[int]
     to: float
+
+
+class Cover(Versioned):
+    part: str = ""  # "cover", "back", or neither for the title, tagline and author
+    values: dict[str, str | list[str]] | None = None  # none removes the page
 
 
 class NewIssue(BaseModel):
@@ -261,7 +275,8 @@ def add_story(app: FastAPI, story: Story) -> None:
             earlier.mkdir(exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             shutil.copyfile(path, earlier / f"script-{stamp}.yml")
-            replace_file(path, stories.to_script(plan), load_script)
+            text = keep_covers(stories.to_script(plan), before)
+            replace_file(path, text, load_script)
             for c in plan.cast:
                 if not (root / FOLDERS[c.kind] / c.name).exists():
                     add_cast(root, c.kind, c.name, c.description)
@@ -283,7 +298,7 @@ def add_story(app: FastAPI, story: Story) -> None:
             old = next(
                 (
                     p
-                    for page in load_script(path).pages
+                    for page in load_script(path).book
                     for p in page.panels()
                     if p.position == new.position
                 ),
@@ -341,11 +356,36 @@ def add_story(app: FastAPI, story: Story) -> None:
                     path.write_text(first, encoding="utf-8")
                     raise
             before = path.read_text(encoding="utf-8")
-            taken = {p.id.lower() for page in load_script(path).pages for p in page.panels()}
+            taken = {p.id.lower() for page in load_script(path).book for p in page.panels()}
             name = stories.panel_name(stories.PlanPanel(name="new"), taken | used)
             rearrange(path, ask.what, ask.position, ask.page, ask.layout, name, load_script)
             now = version(path.read_text(encoding="utf-8"))
         return {"undo": before, "version": now, "name": name if ask.what.endswith("-add") else None}
+
+    # The cover and the back page
+
+    @app.post("/api/cover")
+    def cover(ask: Cover) -> dict:
+        with story.editing:
+            path = story.script(ask.issue, ask.version)
+            before = path.read_text(encoding="utf-8")
+            values = ask.values
+            if values is not None:
+                values = {
+                    k: v.strip() if isinstance(v, str) else [w.strip() for w in v if w.strip()]
+                    for k, v in values.items()
+                }
+            elif ask.part:
+                story.idle(path.parent, ask.part)
+            if ask.part == "back" and values == {}:
+                values = {"ai": draft_ai_note(load_script(path), path.parent)}
+            set_cover(path, ask.part, values, load_script)
+            return {"undo": before, "version": version(path.read_text(encoding="utf-8"))}
+
+    @app.get("/api/ai-note/{issue}")
+    def ai_note(issue: str) -> dict:
+        folder = project.issue(issue)
+        return {"text": draft_ai_note(load_script(folder / "script.yml"), folder)}
 
     # On the page itself
 
@@ -413,7 +453,7 @@ def add_story(app: FastAPI, story: Story) -> None:
     def suggest(new: Suggest) -> dict:
         script, text = told(new.issue)
         panel = next(
-            (p for page in script.pages for p in page.panels() if p.position == new.position), None
+            (p for page in script.book for p in page.panels() if p.position == new.position), None
         )
         if panel is None:
             raise ComicError(f"there is no panel {new.position} any more")

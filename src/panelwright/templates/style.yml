@@ -21,6 +21,8 @@ lettering:
   caption: {font: comic-neue, size: 8, fill: "#fff7d6"}
   balloon: {font: comic-neue, size: 8, fill: "#ffffff"}
   hand: {font: patrick-hand, size: 9, fill: "#fff7d6"}
+  # On a cover. `fill` is the outline round the letters.
+  title: {font: comic-neue-bold, size: 54, fill: "#111111", colour: "#ffffff", caps: true}
 
 # The pictures. limn makes them, using the server and password in its own ~/.limn.yaml.
 # The art style to start from: newsprint, modern, painted, pixel or photo. `panelwright styles` shows
