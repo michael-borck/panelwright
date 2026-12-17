@@ -25,7 +25,7 @@ from . import __version__, fonts, pictures
 from . import book as books
 from .advice import scene_advice, script_advice
 from .arts import ARTS
-from .characters import BASE, FOLDERS, Look, add_cast, load_look
+from .characters import BASE, FOLDERS, Look, add_cast, add_look, load_look
 from .checks import ComicError, read_yaml
 from .direct import handles
 from .edit import replace_file, set_lettering, set_scene, set_values
@@ -76,6 +76,13 @@ class Pick(BaseModel):
 class Member(BaseModel):
     kind: str
     name: str
+
+
+class NewLook(Member):
+    look: str
+    description: str
+    first: str = ""  # what to call the one there is, when it has no name yet
+    alike: bool = True  # make its first picture from the one there is
 
 
 class Token(BaseModel):
@@ -412,7 +419,8 @@ def create_app(project: Project) -> FastAPI:
         try:
             if name not in models:
                 models[name] = limn.core.list_models(settings)
-            return {"models": models[name], "error": "", **told}
+            able = [m for m in models[name] if pictures.edits(m)]
+            return {"models": models[name], "error": "", "edit": able, **told}
         except (ComicError, ProviderError, ValueError, OSError) as e:
             return {"models": [], "error": str(e), **told}
 
@@ -564,7 +572,7 @@ def create_app(project: Project) -> FastAPI:
 
     def idle(inside: Callable[[str], bool]) -> None:
         if any(j["state"] in ("waiting", "working") and inside(j["slot"]) for j in queue.list()):
-            raise ComicError("pictures are being made for it. Wait, or stop them first")
+            raise ComicError("pictures are being made. Wait, or stop them first")
 
     @app.post("/api/picture/remove")
     def remove_picture(ask: Pick) -> dict:
@@ -588,6 +596,13 @@ def create_app(project: Project) -> FastAPI:
             raise ComicError(f"there is no {who.kind} '{who.name}'")
         idle(lambda slot: slot.startswith(f"{who.kind}/{who.name}/"))
         return {"token": take_out(root, [folder])}
+
+    @app.post("/api/look/new")
+    def new_look(new: NewLook) -> dict:
+        with story.editing:
+            idle(lambda slot: True)  # a picture that is being made remembers where others were
+            add_look(root, new.kind, new.name, new.look, new.description, new.first, new.alike)
+        return {}
 
     @app.post("/api/restore")
     def restore(ask: Token) -> dict:

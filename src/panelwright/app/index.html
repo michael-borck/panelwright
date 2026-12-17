@@ -559,7 +559,7 @@ function ideaCard(issue, none) {
       h('button', { class: 'link', onclick: () => { ui.tab = 'AI help'; draw(); } }, 'Set up AI help')));
   return h('div', { class: 'card' }, h('h2', {}, 'Start from an idea'),
     h('label', { class: 'field' }, 'Your idea, in a line or two', h('textarea', { rows: 4, 'data-key': key, maxlength: 20000, placeholder: 'A cat is given an expensive bed, and prefers the box it came in.', value: idea, oninput: e => { const was = !!(drafts[key] || '').trim(); drafts[key] = e.target.value; if (was !== !!e.target.value.trim()) draw(); } })),
-    h('div', { class: 'row' }, h('button', { class: none ? 'primary' : '', disabled: !idea.trim() || drafting, onclick: () => act('draft', async () => { await call('POST', '/api/draft', { issue: issue.name, idea, pages: Number(drafts.pages) || null }); }) }, drafting ? 'Writing…' : issue.draft ? 'Write another' : 'Draft a story'),
+    h('div', { class: 'row' }, h('button', { class: none ? 'primary' : '', disabled: !idea.trim() || drafting, onclick: () => act('draft', async () => { await call('POST', '/api/draft', { issue: issue.name, idea: drafts[key], pages: Number(drafts.pages) || null }); }) }, drafting ? 'Writing…' : issue.draft ? 'Write another' : 'Draft a story'),
       h('label', { class: 'row muted' }, 'Pages', h('input', { type: 'number', min: 1, max: 16, style: { width: '76px' }, placeholder: 'any', 'data-key': 'idea-pages', value: drafts.pages || '', oninput: e => { drafts.pages = e.target.value; } }))),
     sends('Your title and idea'),
     issue.draft && h('div', { class: 'offer' }, h('h3', {}, 'The draft'), h('p', { class: 'said' }, issue.draft),
@@ -827,7 +827,7 @@ function Helper() {
         hint: other ? 'Choose one above, or type the address of any other. It often ends in /v1.' : 'Choose one above, or type the address of any other service with this format.' }),
       h('label', { class: 'field' }, now.key ? 'Key (there is one)' : 'Key', h('input', { type: 'password', autocomplete: 'off', 'data-key': 'key', value: drafts.key || '', placeholder: now.key ? 'Type another to replace it' : '', oninput: e => { const was = !!(drafts.key || '').trim(); drafts.key = e.target.value; if (was !== !!e.target.value.trim()) draw(); } })),
       h('div', { class: 'row' },
-        key && h('button', { class: 'primary small', onclick: () => act('helper', async () => { await set({ key }); delete drafts.key; }) }, 'Use this key'),
+        key && h('button', { class: 'primary small', onclick: () => act('helper', async () => { await set({ key: drafts.key.trim() }); delete drafts.key; }) }, 'Use this key'),
         now.key && h('button', { class: 'small', onclick: () => change({ key: '' }) }, 'Forget the key'),
         h('label', { class: 'row muted' }, h('input', { type: 'checkbox', checked: now.remember, 'data-key': 'remember', onchange: e => act('helper', () => set({ remember: e.target.checked })) }), 'Remember it after Panelwright closes')),
       h('p', { class: 'muted' }, !now.official ? 'Sent as a bearer token. A model on your own computer usually needs no key, unless you put one in front of it.' : 'Leave it empty to use a sign-in already on this computer, from `ant auth login` or ANTHROPIC_API_KEY. Use is billed to your own Anthropic account.', ' A remembered key is kept in .panelwright.yaml in your home folder, which only you can read, and never in a comic.'),
@@ -843,6 +843,18 @@ function Helper() {
 const refsWarning = () => models.refs === false && h('div', { class: 'card' }, h('h3', { class: 'bad' }, 'Characters may look different in every panel'),
   h('p', {}, `limn is set to make pictures with ${models.service}, and it cannot send reference pictures there. Panels will not follow the pictures of your cast, and “Change one thing” will not work from the picture you chose.`),
   h('p', { class: 'muted' }, 'SwarmUI is the one service in limn that takes them. You can choose it under '), h('div', {}, h('button', { class: 'small', onclick: () => show('settings') }, 'Settings')));
+
+const modelInUse = () => state.look.ref_model || state.look.model || models.usual || '';
+/** Only the kinds known to be weak at this. A model nobody here has heard of may be good at it. */
+const follows = () => !/xl|sd[-_ ]?(1|2|3)|stable[-_ ]?diffusion|pony|illustrious|juggernaut|dreamshaper|flux[-_.]?1|schnell/i.test(modelInUse()) || /kontext|edit|klein/i.test(modelInUse());
+function modelWarning() {
+  if (follows()) return null;
+  const able = models.edit || [], best = able.find(m => /klein/i.test(m)) || able[0];
+  return h('div', { class: 'card' }, h('h3', { class: 'bad' }, 'This model may not do as you ask'),
+    h('p', {}, `Pictures are made with ${modelInUse()}. Models of its kind can copy a likeness, but often copy the pose as well, and “Change one thing” mostly does not work with them.`),
+    best ? h('div', { class: 'row' }, h('button', { class: 'primary small', onclick: () => act('look', () => call('POST', '/api/look', { model: best, ref_model: '' })) }, `Use ${best.split('/').pop()}`), h('span', { class: 'muted' }, 'Pictures you already have stay. Make new ones of the cast too, so that everything matches.'))
+      : h('p', { class: 'muted' }, 'Your service offers none that Panelwright knows to be better at this.'));
+}
 
 function Look() {
   const look = state.look, set = values => call('POST', '/api/look', values);
@@ -860,7 +872,7 @@ function Look() {
       [...new Set([look[key], ...models.models].filter(Boolean))].map(m => h('option', { value: m, selected: m === look[key] }, m))));
   return [
     look.error && h('div', { class: 'card' }, h('p', { class: 'bad' }, look.error)),
-    refsWarning(),
+    refsWarning() || modelWarning(),
     h('div', { class: 'card' }, h('h2', {}, 'Art style'),
       h('p', { class: 'muted' }, 'A starting point. Choose one, then change its words below if you want a style of your own. Pictures already made stay as they are.'),
       h('div', { class: 'arts' }, look.arts.map(a => h('button', { 'aria-pressed': String(look.art === a.name), onclick: () => choose(a.name) },
@@ -972,7 +984,7 @@ function bench(slot, info, { describe, empty }) {
           h('select', { 'data-key': `copy-${key}`, onchange: e => { drafts[`copy-${key}`] = e.target.value; draw(); } },
             h('option', { value: '', selected: !copy }, 'None'), copies.map(p => h('option', { value: p.path, selected: p.path === copy }, p.name)))),
         h('div', {}, h('button', { disabled: !change || busy.has(`make-${key}`), onclick: async () => {
-          if (await make({ change, start: number, refs: copy ? [copy] : [] })) { delete drafts[changeKey]; delete drafts[`copy-${key}`]; draw(); }
+          if (await make({ change: drafts[changeKey].trim(), start: number, refs: copy ? [copy] : [] })) { delete drafts[changeKey]; delete drafts[`copy-${key}`]; draw(); }
         } }, 'Make the change')))));
 }
 
@@ -997,7 +1009,7 @@ function chosenPictures() {
 
 function Cast() {
   const id = c => `${c.kind}/${c.name}`;
-  const pickOne = c => { ui.who = id(c); ui.look = c.looks[0]?.look ?? null; ui.view = 'base'; ui.adding = null; draw(); };
+  const pickOne = c => { ui.who = id(c); ui.look = c.looks[0]?.look ?? null; ui.view = 'base'; ui.adding = null; ui.newLook = false; draw(); };
   let who = state.cast.find(c => id(c) === ui.who) || state.cast[0];
   const group = (kind, title) => h('div', { class: 'row' }, h('h3', { style: { width: '92px' } }, title),
     h('div', { class: 'chips' }, state.cast.filter(c => c.kind === kind).map(c =>
@@ -1014,15 +1026,17 @@ function Cast() {
   const slot = { kind: who.kind, name: who.name, look: look.look, view: view.view };
   const tell = (l, description) => call('POST', '/api/describe', { kind: who.kind, name: who.name, look: l, description });
   const describe = h('div', { class: 'stack' },
-    field(`d-${id(who)}`, who.description, { label: look.look ? 'True of every look' : 'Description', rows: 4, save: d => tell(null, d) }),
-    look.look && field(`d-${id(who)}-${look.look}`, look.description, { label: `In this look (${look.look})`, rows: 3, save: d => tell(look.look, d) }),
+    field(`d-${id(who)}`, who.description, { label: look.look ? `True of every ${who.kind === 'thing' ? 'state' : 'look'} (can be empty)` : 'Description', rows: look.look ? 2 : 4, save: d => tell(null, d) }),
+    look.look && field(`d-${id(who)}-${look.look}`, look.description, { label: `When it is ${look.look}`.replace('it is', who.kind === 'thing' ? 'it is' : 'they are'), rows: 4, save: d => tell(look.look, d) }),
     view.candidates.length > 0 && h('p', { class: 'muted' }, 'To change how it looks, change these words and save, press Make more, then choose a picture and press “Use number…”.'),
     view.chosen && h('p', { class: 'muted' }, 'Do these words match the picture in use? Where they differ, panels wander between the two.'));
   const remove = h('button', { class: 'link', disabled: busy.has('remove'), onclick: () => { for (const k of Object.keys(drafts)) if (k === `d-${id(who)}` || k.startsWith(`d-${id(who)}-`)) delete drafts[k]; takeOut('/api/cast/remove', { kind: who.kind, name: who.name }, `${who.name} is out of the cast, with all of its pictures. Panels that name it keep the name, so add it again or take it out of them on the Story tab.`); } }, `Remove ${who.name}`);
   const needsBase = view.view !== 'base' && !look.views[0].chosen;
-  return [head, refsWarning() || '', h('div', { class: 'card' },
+  return [head, refsWarning() || modelWarning() || '', h('div', { class: 'card' },
     h('div', { class: 'row' }, h('h2', { class: 'grow' }, who.name),
-      who.looks.length > 1 && h('div', { class: 'chips' }, who.looks.map(l => h('button', { 'aria-pressed': String(l === look), onclick: () => { ui.look = l.look; ui.view = 'base'; draw(); } }, l.look)))),
+      h('div', { class: 'chips' }, who.looks.filter(l => l.look).map(l => h('button', { 'aria-pressed': String(l === look), onclick: () => { ui.look = l.look; ui.view = 'base'; ui.newLook = false; draw(); } }, h('span', { class: l.views[0].chosen ? 'dot made' : 'dot' }), l.look)),
+        h('button', { 'aria-pressed': String(!!ui.newLook), onclick: () => { ui.newLook = !ui.newLook; draw(); } }, who.kind === 'thing' ? '+ Another state' : '+ Another look'))),
+    ui.newLook && newLook(who),
     who.error && h('p', { class: 'bad' }, who.error),
     h('div', { class: 'chips' }, look.views.map(v => h('button', { 'aria-pressed': String(v === view), onclick: () => { ui.view = v.view; draw(); } },
       h('span', { class: v.stale ? 'dot stale' : v.chosen ? 'dot made' : 'dot' }), VIEW_NAMES[v.view]))),
@@ -1030,6 +1044,26 @@ function Cast() {
     who.kind === 'character' && view.view === 'base' && view.chosen && !look.views.slice(1).some(v => v.chosen) && h('p', { class: 'muted' }, 'Make at least one view next. Panels copy the first picture\'s background when there is nothing else to go by.'),
     needsBase ? h('p', { class: 'muted' }, 'Choose a first picture before making this view. The views are made from it.') : bench(slot, view, { describe }),
     h('div', {}, remove))];
+}
+
+/** The same thing in pieces and finished, or the same person in other clothes. */
+function newLook(who) {
+  const thing = who.kind === 'thing', one = who.looks.length === 1 && !who.looks[0].look, what = thing ? 'state' : 'look';
+  const typed = key => e => { drafts[key] = e.target.value; draw(); }, val = key => (drafts[key] || '').trim(), short = key => val(key).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const ready = short('newLookName') && val('newLookWords') && (!one || short('newLookFirst'));
+  return h('div', { class: 'offer' }, h('p', {}, thing ? 'For a thing that changes in the story, such as a bookshelf in pieces, half built and finished. Each panel then says which one it shows.' : 'For other clothes, or another age. Each panel then says which one it shows.'),
+    one && h('label', { class: 'field' }, `What to call the ${what} there is now`, h('input', { 'data-key': 'newLookFirst', value: drafts.newLookFirst || '', oninput: typed('newLookFirst'), placeholder: thing ? 'finished' : 'everyday' })),
+    h('label', { class: 'field' }, `Name of the new ${what}`, h('input', { 'data-key': 'newLookName', value: drafts.newLookName || '', oninput: typed('newLookName'), placeholder: thing ? 'in pieces' : 'raincoat' })),
+    h('label', { class: 'field' }, 'What it looks like then', h('textarea', { 'data-key': 'newLookWords', rows: 3, value: drafts.newLookWords || '', oninput: typed('newLookWords'), placeholder: thing ? 'a pile of loose pine planks and boards lying flat on the floor, with a few screws' : 'a long yellow raincoat and black rubber boots' })),
+    h('label', { class: 'row' }, h('input', { type: 'checkbox', 'data-key': 'newLookAlike', checked: !drafts.newLookApart, onchange: e => { drafts.newLookApart = !e.target.checked; draw(); } }), h('span', {}, `Start from the picture of ${who.looks[0].look || 'the ' + what + ' there is now'}, so that the two match`)),
+    thing && h('p', { class: 'muted' }, 'For something half built, it often works best to make it, then use “Change one thing”: “Remove the top board and the two upper shelves”.'),
+    h('div', { class: 'row' }, h('button', { class: 'primary small', disabled: !ready || busy.has('newlook'), onclick: async () => {
+      const look = short('newLookName');
+      if (await act('newlook', async () => { await saveAll(); await call('POST', '/api/look/new', { kind: who.kind, name: who.name, look, description: val('newLookWords'), first: one ? short('newLookFirst') : '', alike: !drafts.newLookApart }); })) {
+        for (const k of ['newLookFirst', 'newLookName', 'newLookWords', 'newLookApart']) delete drafts[k];
+        Object.assign(ui, { newLook: false, look, view: 'base' }); draw(); toast(`Added. Make its pictures here. Then, on the Story tab, choose which ${what} each panel shows, and say where they are in its scene.`);
+      }
+    } }, 'Add'), h('button', { class: 'small', onclick: () => { ui.newLook = false; draw(); } }, 'Cancel')));
 }
 
 function addCast(kind) {
@@ -1065,7 +1099,7 @@ function Pictures() {
     panel.cast.length > 0 && h('div', { class: 'chips' }, panel.cast.map(c => h('button', { onclick: () => go(c) }, [c.name, c.look, c.view].filter(Boolean).join(', ')))),
     panel.refs.length > 0 && h('p', { class: 'muted' }, `Made to match: ${panel.refs.join(', ')}`),
     panel.words.length > 0 && h('p', { class: 'muted' }, `Words on it: ${panel.words.map(w => `“${w}”`).join(' ')}`));
-  return [refsWarning() || '', h('div', { class: 'card' }, issue.pages.map(p => h('div', { class: 'row' }, h('h3', { style: { width: '84px' } }, p.name),
+  return [refsWarning() || modelWarning() || '', h('div', { class: 'card' }, issue.pages.map(p => h('div', { class: 'row' }, h('h3', { style: { width: '84px' } }, p.name),
       h('div', { class: 'chips' }, p.panels.map(q => h('button', { 'aria-pressed': String(q.id === panel.id), onclick: () => open({ ...q, page: p.number }) },
         h('span', { class: q.chosen || q.given ? 'dot made' : 'dot' }), q.id)))))),
     h('div', { class: 'card' },
@@ -1235,7 +1269,7 @@ const lookIn = async (what, path) => { folderFor = what; try { folders = await c
 const SIZES = { a5: 'A5 (folds from A4)', 'half-letter': 'Half letter (folds from Letter)', 'pack-in': 'Small, 5 × 7 in', 'us-comic': 'US comic' };
 function Home() {
   const title = (drafts['new-comic'] || '').trim(), opening = busy.has('open');
-  const start = () => title && openComic('/api/comic', { title, ...fresh });
+  const start = () => { const title = (drafts['new-comic'] || '').trim(); if (title) openComic('/api/comic', { title, ...fresh }); };
   return [
     !home.comics.length && h('div', { class: 'card' }, h('h2', {}, 'Make a comic'),
       h('p', {}, 'Write or paste a story, describe who is in it, choose the pictures, and print a small book that you fold and staple.'),

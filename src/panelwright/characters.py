@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .checks import ComicError, Problems, read_yaml
-from .edit import set_values
+from .edit import name_look, set_values
+from .script import load_script
 
 BASE = "base"  # the first picture of a character. The views are made from it
 VIEWS = {
@@ -38,6 +39,7 @@ class Look:
     folder: Path  # where its pictures are
     candidates: Path
     kind: str = "character"  # or "thing"
+    source: Path | None = None  # another look's first picture, which this look's is made from
 
     @property
     def label(self) -> str:
@@ -75,7 +77,9 @@ def load_look(root: Path, name: str, look: str | None, kind: str = "character") 
         problems.add("looks", "expected a name and a description for each")
         looks = {}
     for key, value in looks.items():
-        problems.mapping(value, shared, f"looks, {key}")
+        problems.mapping(value, shared | {"from"}, f"looks, {key}")
+        if isinstance(value, dict) and "from" in value and value["from"] not in looks:
+            problems.add(f"looks, {key}, from", f"there is no look '{value['from']}'")
     problems.stop_if_any()
 
     if look is None and len(looks) == 1:
@@ -103,6 +107,7 @@ def load_look(root: Path, name: str, look: str | None, kind: str = "character") 
         folder=folder / look if look else folder,
         candidates=folder / "candidates" / (look or ""),
         kind=kind,
+        source=folder / str(chosen["from"]) / f"{BASE}.png" if chosen.get("from") else None,
     )
 
 
@@ -122,3 +127,76 @@ def add_cast(root: Path, kind: str, name: str, description: str) -> None:
     path.write_text("# Written by the app. Edit it here or there.\n", encoding="utf-8")
     values = {"description": description.strip(), "seed": random.randrange(1, 100_000)}
     set_values(path, values, read_yaml)
+
+
+def add_look(
+    root: Path,
+    kind: str,
+    name: str,
+    look: str,
+    description: str,
+    first: str = "",
+    alike: bool = True,
+) -> None:
+    """Give somebody another set of clothes, or a thing another state.
+
+    With the second look, what there was becomes a look as well, called `first`. Its pictures move
+    to a folder of their own, and the panels that had no look to name are given that one.
+
+    `alike` makes its first picture from the first look's, so that they match. Without it the words
+    alone decide, for something too different to start from there."""
+    from .pictures import repoint  # which needs this module
+
+    _known(root, kind, name)
+    folder = root / FOLDERS[kind] / name
+    path = folder / f"{kind}.yml"
+    data = read_yaml(path)
+    looks = data.get("looks") or {}
+    for new in (look, *([] if looks else [first])):
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", new) or new in (BASE, "candidates"):
+            raise ComicError("give each look a short name, such as finished or in-pieces")
+        if new in VIEWS or new in THING_VIEWS:
+            raise ComicError(f"'{new}' is the name of a view. Choose another")
+    if look in looks or look == first:
+        raise ComicError(f"{name} already has a look called '{look}'")
+    if not description.strip():
+        raise ComicError("describe it in a few words first")
+    if looks:
+        source = next(iter(looks))
+        values = {"description": description.strip(), **({"from": source} if alike else {})}
+        set_values(path, {look: values}, read_yaml, ("looks",))
+        return
+    scripts = sorted((root / "issues").glob("[!.]*/script.yml"))
+    for script in scripts:
+        load_script(script)  # before anything moves, so that all of it can be done
+    moves = {}
+    views = (BASE, *(f"ref_{v}" for v in (VIEWS if kind == "character" else THING_VIEWS)))
+    inside = f"{FOLDERS[kind]}/{name}"
+    (folder / first).mkdir(exist_ok=True)
+    for view in views:
+        for end in (".png", ".json"):
+            if (folder / f"{view}{end}").exists():
+                (folder / f"{view}{end}").rename(folder / first / f"{view}{end}")
+        moves[f"{inside}/{view}.png"] = f"{inside}/{first}/{view}.png"
+        bare = view.removeprefix("ref_")
+        if (folder / "candidates" / bare).is_dir():
+            (folder / "candidates" / first).mkdir(exist_ok=True)
+            (folder / "candidates" / bare).rename(folder / "candidates" / first / bare)
+        moves[f"{inside}/candidates/{bare}/"] = f"{inside}/candidates/{first}/{bare}/"
+    repoint([p for p in root.rglob("[!.]*.json") if "earlier" not in p.parts], moves)
+    was = str(data.get("description") or "").strip()
+    # All of it goes to the first look. "Tall, with five shelves" is not true of a heap of planks.
+    both = {
+        first: {"description": was},
+        look: {"description": description.strip(), **({"from": first} if alike else {})},
+    }
+    set_values(path, {"description": None, "looks": both}, read_yaml)
+    for script in scripts:
+        name_look(script, FOLDERS[kind], name, first, load_script)
+
+
+def _known(root: Path, kind: str, name: str) -> None:
+    if kind not in FOLDERS or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name):
+        raise ComicError(f"unknown {kind} '{name}'")
+    if not (root / FOLDERS[kind] / name / f"{kind}.yml").is_file():
+        raise ComicError(f"there is no {kind} '{name}'")

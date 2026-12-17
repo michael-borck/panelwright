@@ -40,7 +40,7 @@ Once a comic is open, the whole workflow is on the page. The comic's pages stay 
 | --- | --- |
 | Story | Type, paste or open a story, split it into panels, then edit the panels and each page's layout. "How to write it" shows the few marks it understands, and plain paragraphs work too. With AI help at Write, it can draft a story from an idea. The script can also be edited as a file |
 | Look | Choose an art style or write your own words, and choose the models |
-| Cast | Describe characters and things, then make, upload, choose and change their pictures |
+| Cast | Describe characters and things, then make, upload, choose, change and remove their pictures. A thing can have several states, such as in pieces and finished, and a character several looks. Each panel says which it shows |
 | Pictures | The same for each panel |
 | Book | Make the PDFs |
 | AI help | Choose how much help you want with the story, if any, and from which model |

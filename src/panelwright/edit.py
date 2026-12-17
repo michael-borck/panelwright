@@ -494,3 +494,28 @@ def _written(rows: list[Row], panels: list) -> list[dict]:
         written.append({"height": row.height, "panels": inside} if row.height != 1
                        else {"panels": inside})  # fmt: skip
     return written
+
+
+def name_look(path: Path, group: str, name: str, look: str, check: Callable) -> None:
+    """Say which look a member of the cast has, in every panel that does not."""
+    found = []
+
+    def walk(node) -> None:
+        if isinstance(node, dict):
+            members = node.get(group)
+            for i, m in enumerate(members if isinstance(members, list) else []):
+                if m == name:
+                    members[i] = CommentedMap(name=name, look=look)
+                    found.append(i)
+                elif isinstance(m, dict) and m.get("name") == name and not m.get("look"):
+                    m["look"] = look
+                    found.append(i)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(new_yaml().load(path.read_text(encoding="utf-8")))
+    if found:  # or leave the file alone
+        _edit(path, walk, check)

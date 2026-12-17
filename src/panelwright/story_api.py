@@ -313,6 +313,7 @@ def add_story(app: FastAPI, story: Story) -> None:
             if ask.issue not in story.plans:
                 raise ComicError("there is no split to use. Make it again")
             plan = story.plans[ask.issue][0]
+            plan.title = plan.title or load_script(path).title
             for job in story.queue.list():
                 if job["slot"].startswith(f"panel/{ask.issue}/") and job["state"] in (
                     "waiting",

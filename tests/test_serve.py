@@ -1,6 +1,7 @@
 """The app's server, with the fake limn from test_pictures."""
 
 import io
+import json
 import time
 
 import pytest
@@ -169,3 +170,70 @@ def test_removing_somebody_and_putting_them_back(app, limn):  # noqa: F811
     assert (app.root / "characters/ann/character.yml").read_text().startswith("description: a tall")
     for bad in ({"name": "../.."}, {"name": "nobody"}, {"kind": "issue"}):
         assert app.post("/api/cast/remove", json=ann | bad).status_code == 400
+
+
+def test_a_thing_in_several_states(app, limn):  # noqa: F811
+    shelf = {"kind": "thing", "name": "shelf"}
+    ok(app.post("/api/cast", json=shelf | {"description": "a tall pine bookshelf"}))
+    ok(app.post("/api/make", json={"slot": shelf, "count": 2}))
+    finish(app)
+    ok(app.post("/api/pick", json={"slot": shelf, "number": 2}))
+    side = shelf | {"view": "side"}  # made from the first picture, so its record names it
+    ok(app.post("/api/make", json={"slot": side, "count": 1}))
+    finish(app)
+    script = app.root / "issues/one/script.yml"
+    script.write_text(
+        "# mine\npages:\n  - layout: strips\n    panels:\n"
+        "      - {scene: a room, things: [shelf]}\n      - {scene: a wall, things: [{name: shelf}]}\n"
+    )
+    new = shelf | {"look": "in-pieces", "description": "a heap of pine planks"}
+    for bad in ({"first": ""}, {"first": "in-pieces"}, {"first": "base"}, {"first": "side"}):
+        assert app.post("/api/look/new", json=new | bad).status_code == 400
+    assert (app.root / "things/shelf/base.png").is_file()  # so nothing has moved
+    ok(app.post("/api/look/new", json=new | {"first": "finished"}))
+
+    state = ok(app.get("/api/state"))
+    (found,) = [c for c in state["cast"] if c["name"] == "shelf"]
+    assert [x["look"] for x in found["looks"]] == ["finished", "in-pieces"]
+    whole, pieces = found["looks"]
+    assert whole["description"] == "a tall pine bookshelf" and not found["description"]
+    assert whole["views"][0]["number"] == 2 and len(whole["views"][1]["candidates"]) == 1
+    record = app.root / "things/shelf/candidates/finished/side/1.json"
+    path = json.loads(record.read_text())["refs"][0]["path"]
+    assert (app.root / path).is_file() and "finished" in path
+    assert "# mine" in script.read_text()
+    assert [p["cast"][0]["look"] for p in state["issue"]["pages"][0]["panels"]] == ["finished"] * 2
+
+    # The new state is made from the picture of the first.
+    ok(app.post("/api/make", json={"slot": shelf | {"look": "in-pieces"}, "count": 1}))
+    assert finish(app)[-1]["state"] == "done"
+    asked = limn.calls[-1]
+    assert asked["refs"] == [(app.root / "things/shelf/finished/base.png").read_bytes()]
+    assert "heap of pine planks" in asked["prompt"] and "bookshelf" not in asked["prompt"]
+    half = {"look": "half-built", "description": "half a shelf"}
+    ok(app.post("/api/look/new", json=new | half))
+    ok(app.post("/api/look/new", json=new | {"look": "burnt", "alike": False}))
+    assert app.post("/api/look/new", json=new).status_code == 400  # there is one
+    from panelwright.characters import load_look
+
+    assert load_look(app.root, "shelf", "half-built", "thing").source.parent.name == "finished"
+    assert load_look(app.root, "shelf", "burnt", "thing").source is None
+
+
+def test_models_that_do_as_they_are_told():
+    from panelwright.pictures import edits
+
+    for name in ("flux-2-klein-4b", "qwen_image_edit_2511", "FLUX.1-Kontext-dev"):
+        assert edits(name)
+    for name in ("juggernautXL_v9", "flux1-dev", None):
+        assert not edits(name)
+
+
+def test_a_split_keeps_the_title(app):  # noqa: F811
+    made = ok(app.post("/api/issue", json={"title": "One Screw Short"}))["issue"]
+    state = lambda: ok(app.get("/api/state", params={"issue": made}))["issue"]  # noqa: E731
+    story = {"issue": made, "text": "He builds.", "version": state()["story_version"]}
+    ok(app.post("/api/story", json=story))
+    ok(app.post("/api/split", json={"issue": made, "how": "rules"}))
+    ok(app.post("/api/split/use", json={"issue": made, "version": state()["version"]}))
+    assert state()["title"] == "One Screw Short"

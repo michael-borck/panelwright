@@ -10,6 +10,7 @@ import io
 import json
 import math
 import random
+import re
 import shutil
 import sys
 import threading
@@ -88,6 +89,21 @@ def order_view(look: Look, view: str, style: Style) -> Order:
     size = picture_size(2 / 3 if person and view != "face" else 1)
     if view == BASE:
         shown = VIEWS["front"] if person else "The whole object, seen a little from above"
+        if look.source:
+            first = look.source
+            if not first.is_file():
+                raise ComicError(
+                    f"{look.label} is made from the first picture of '{first.parent.name}', which "
+                    "has none yet. Choose that one first"
+                )
+            same = (
+                "The same person as in the reference picture: same face and build. Now"
+                if person
+                else "The same object as in the reference picture: same materials, colours and "
+                "wear, but in another state. Now it is"
+            )
+            prompt = _sentences(style.words, f"{same} {look.description}", plain)
+            return Order(prompt, size, [first], look.model, look.seed)
         prompt = _sentences(style.words, look.description, shown, plain)
         return Order(prompt, size, model=look.model, seed=look.seed)
     base = look.picture(BASE)
@@ -262,6 +278,12 @@ def takes_refs(settings: dict) -> bool:
     # A name of the person's own can stand for a service, with `type` saying which.
     service = PROVIDERS.get(str(settings.get("type") or settings["provider"]).lower())
     return service is None or service.supports_refs  # an unknown one gets limn's own message
+
+
+def edits(model: str | None) -> bool:
+    """Whether a model is of a kind that does as it is told with a picture it is given. Others can
+    copy a likeness, but "make the lamp smaller" means nothing to them. Judged by its name."""
+    return bool(re.search(r"klein|kontext|flux[-_.]?2|edit|omnigen", str(model or "").lower()))
 
 
 def _to_stderr(said: str) -> None:
@@ -491,17 +513,24 @@ def rename_panel(project: Path, issue: Path, old: str, new: str) -> None:
             f"{place}/candidates/{new}/",
         ),
     )
-    for path in [*issue.glob("panels/[!.]*.json"), *issue.glob("candidates/*/[!.]*.json")]:
+    records = [*issue.glob("panels/[!.]*.json"), *issue.glob("candidates/*/[!.]*.json")]
+    repoint(records, dict(zip(before, after, strict=True)))
+
+
+def repoint(records: list[Path], moves: dict[str, str]) -> None:
+    """Follow pictures that have moved in the records of those made from them. A path that ends in
+    a slash stands for everything under it."""
+    for path in records:
         try:
             record = read_record(path)
         except ComicError:
             continue
         moved = False
         for ref in record["refs"]:
-            if ref["path"] == before[0]:
-                ref["path"], moved = after[0], True
-            elif ref["path"].startswith(before[1]):
-                ref["path"], moved = after[1] + ref["path"][len(before[1]) :], True
+            for old, new in moves.items():
+                if ref["path"] == old or (old.endswith("/") and ref["path"].startswith(old)):
+                    ref["path"], moved = new + ref["path"][len(old) :], True
+                    break
         if moved:
             text = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
             path.write_text(text, encoding="utf-8")
