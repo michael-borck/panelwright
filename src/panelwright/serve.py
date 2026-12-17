@@ -555,12 +555,9 @@ def create_app(project: Project) -> FastAPI:
 
     @app.get("/api/print-test/{way}-{part}.pdf")
     def print_test(way: str, part: str) -> Response:
-        out = io.BytesIO()
-        sheet = books.choose_sheet(
-            project.style().size, paper(load_printing(), project.style().size)
-        )
+        out, style = io.BytesIO(), project.style()
         with drawing:
-            write_test_pdf(out, way, part, sheet)
+            write_test_pdf(out, way, part, style, paper(load_printing(), style.size))
         return Response(out.getvalue(), media_type="application/pdf")
 
     @app.post("/api/book")

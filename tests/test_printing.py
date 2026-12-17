@@ -86,17 +86,20 @@ def test_single_pages_have_blanks(book):
         assert len(pdf) == 8 and not pdf[7].get_textpage().get_text_range().strip()
 
 
-def test_the_printer_test(tmp_path):
+def test_the_printer_test_is_a_small_comic(book):
     def said(way, part):
         out = io.BytesIO()
-        write_test_pdf(out, way, part, "a4")
+        write_test_pdf(out, way, part, book.style, None)
         with pypdfium2.PdfDocument(out.getvalue()) as pdf:
-            return [p.get_textpage().get_text_range() for p in pdf]
+            words = [p.get_textpage().get_text_range().split() for p in pdf]
+        return [[w for w in side if w in ("TITLE", "BACK") or w.isdigit()] for side in words]
 
     front, back = said("duplex", "all")
-    assert "FRONT" in front and "BACK" in back
-    assert ["FRONT 1" in t or "FRONT 2" in t for t in said("manual", "fronts")] == [True, True]
-    assert "BACK 1" in said("manual", "backs")[0]
+    assert {"TITLE", "BACK"} <= set(front) and {"1", "2"} <= set(back)
+    # The app's pictures show these numbers behind the title page, or 3 and 4 in a reversed stack.
+    first, second = said("manual", "backs")
+    assert set(first) == {"1", "6"} and set(second) == {"3", "4"}
+    assert {"TITLE", "BACK"} <= set(said("manual", "fronts")[0])
     for way, part in (("manual", "all"), ("duplex", "backs"), ("fax", "all")):
         with pytest.raises(ComicError):
             said(way, part)
@@ -104,9 +107,9 @@ def test_the_printer_test(tmp_path):
 
 def test_settings_are_kept_and_a_broken_file_is_ignored():
     assert load_printing() == Printing()
-    save_printing(Printing("manual", True, True, "a4", True))
-    assert load_printing() == Printing("manual", True, True, "a4", True)
-    for text in ("way: fax", "turn: maybe", "- x", "{"):
+    save_printing(Printing("manual", True, True, "a4", "down-first", True))
+    assert load_printing() == Printing("manual", True, True, "a4", "down-first", True)
+    for text in ("way: fax", "load: sideways", "turn: maybe", "- x", "{"):
         place().write_text(text)
         assert load_printing() == Printing()
 

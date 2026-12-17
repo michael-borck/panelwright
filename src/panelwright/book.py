@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -128,6 +129,7 @@ def write_booklet_pdf(
     part: str = "all",
     turn: bool = False,
     reverse: bool = False,
+    draw: Callable = draw_page,
 ) -> Booklet:
     """Two pages on each side of a landscape sheet, to fold and staple.
 
@@ -157,7 +159,7 @@ def write_booklet_pdf(
             canvas.rotate(180)
         for n, x in zip(side, (left, w / 2), strict=True):
             if page := whole[n - 1]:
-                draw_page(Pen(canvas, h, x, top), page, style)
+                draw(Pen(canvas, h, x, top), page, style)
         if trim:
             _marks(Pen(canvas, h), Rect(left, top, page_w * 2, page_h))
         canvas.restoreState()
