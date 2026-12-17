@@ -112,9 +112,18 @@ To fill a panel by hand, save a picture as `issues/01/panels/p01-03.png` (page 1
 
 ## Print
 
-Print the booklet at actual size, double-sided, flipped on the short edge. Its pages come in fours, and any blank ones go just inside the cover and the back.
+"Make the book" on the Book tab, or `panelwright book`, makes five PDFs in the issue's `book` folder:
 
-To run the tests: `uv run pytest`.
+| File | For |
+| --- | --- |
+| `<issue>.pdf` | Reading on a screen |
+| `<issue>-booklet.pdf` | A printer that prints both sides of the paper |
+| `<issue>-fronts.pdf`, then `<issue>-backs.pdf` | A printer that prints one side: print the fronts, put the paper back in, print the backs |
+| `<issue>-pages.pdf` | A booklet program, such as Create Booklet, that arranges single pages itself |
+
+Two A5 pages fit an A4 sheet. Print at actual size, then fold and staple. A booklet's pages come in fours, and any blank ones go just inside the cover and the back.
+
+Printers differ in how they turn the paper over. "Test my printer" on the Book tab prints a test sheet and asks what you see, and from then on the files suit your printer. The answers are kept in `.panelwright-printer.yaml` in your home folder, and the command uses them too.
 
 ## Who made this, and how
 

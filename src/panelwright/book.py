@@ -24,7 +24,7 @@ SHEETS = {
 SLACK = 2.0  # mm. A sheet this close to the size of two pages needs no trimming
 
 
-def _canvas(target, size: tuple[float, float], title: str) -> Canvas:
+def sheet_canvas(target, size: tuple[float, float], title: str) -> Canvas:
     # `invariant` leaves out the date, so the same comic always makes the same file.
     canvas = Canvas(target, pagesize=(size[0] * MM, size[1] * MM), invariant=1)
     canvas.setTitle(title)
@@ -32,10 +32,12 @@ def _canvas(target, size: tuple[float, float], title: str) -> Canvas:
     return canvas
 
 
-def write_reading_pdf(target, pages: list[ComposedPage], style: Style, title: str) -> None:
-    canvas = _canvas(target, style.size, title)
+def write_reading_pdf(target, pages: list[ComposedPage | None], style: Style, title: str) -> None:
+    """One page after another. None is a blank one."""
+    canvas = sheet_canvas(target, style.size, title)
     for page in pages:
-        draw_page(Pen(canvas, style.size[1]), page, style)
+        if page:
+            draw_page(Pen(canvas, style.size[1]), page, style)
         canvas.showPage()
     canvas.save()
 
@@ -88,14 +90,19 @@ def for_folding(pages: list[ComposedPage]) -> list[ComposedPage | None]:
     return whole
 
 
-def choose_sheet(size: tuple[float, float], name: str | None) -> str:
+def sheets_for(size: tuple[float, float]) -> list[str]:
+    """The papers that two pages fit on, side by side."""
     w, h = size[0] * 2, size[1]
+    return [n for n, s in SHEETS.items() if w <= s[0] + 0.1 and h <= s[1] + 0.1]
+
+
+def choose_sheet(size: tuple[float, float], name: str | None) -> str:
     if name is not None:
         if name not in SHEETS:
             raise ComicError(f"unknown sheet '{name}' (known: {', '.join(SHEETS)})")
-        fits = [name] if w <= SHEETS[name][0] + 0.1 and h <= SHEETS[name][1] + 0.1 else []
+        fits = [name] if name in sheets_for(size) else []
     else:
-        fits = [n for n, s in SHEETS.items() if w <= s[0] + 0.1 and h <= s[1] + 0.1]
+        fits = sheets_for(size)
         exact = [n for n in fits if not _trims(size, n)]
         # Letter only when it fits exactly. Otherwise A4, which more of the world has.
         fits = exact or [n for n in fits if n != "letter"] or fits
@@ -113,9 +120,20 @@ def _trims(size: tuple[float, float], sheet: str) -> bool:
 
 
 def write_booklet_pdf(
-    target, pages: list[ComposedPage], style: Style, title: str, sheet: str | None = None
+    target,
+    pages: list[ComposedPage],
+    style: Style,
+    title: str,
+    sheet: str | None = None,
+    part: str = "all",
+    turn: bool = False,
+    reverse: bool = False,
 ) -> Booklet:
-    """Two pages on each side of a landscape sheet, to print double-sided along the short edge."""
+    """Two pages on each side of a landscape sheet, to fold and staple.
+
+    `part` is `all` to print on both sides, or `fronts` or `backs` to print those alone. `turn`
+    draws the backs upside down, for a printer that flips the paper on its long edge. `reverse`
+    puts the backs' last sheet first."""
     name = choose_sheet(style.size, sheet)
     w, h = SHEETS[name]
     page_w, page_h = style.size
@@ -123,16 +141,57 @@ def write_booklet_pdf(
     trim = _trims(style.size, name)
     whole = for_folding(pages)
     order = booklet_order(len(whole))
-    canvas = _canvas(target, (w, h), f"{title} (booklet)")
-    for side in order:
+    fronts, backs = order[::2], order[1::2]
+    if reverse:
+        backs.reverse()
+    sides = {
+        "all": [(side, n % 2 == 1) for n, side in enumerate(order)],
+        "fronts": [(side, False) for side in fronts],
+        "backs": [(side, True) for side in backs],
+    }[part]
+    canvas = sheet_canvas(target, (w, h), f"{title} (booklet)")
+    for side, back in sides:
+        canvas.saveState()
+        if back and turn:
+            canvas.translate(w * MM, h * MM)
+            canvas.rotate(180)
         for n, x in zip(side, (left, w / 2), strict=True):
             if page := whole[n - 1]:
                 draw_page(Pen(canvas, h, x, top), page, style)
         if trim:
             _marks(Pen(canvas, h), Rect(left, top, page_w * 2, page_h))
+        canvas.restoreState()
         canvas.showPage()
     canvas.save()
     return Booklet(name, len(order) // 2, len(order) * 2 - len(pages), trim)
+
+
+@dataclass
+class Files:
+    reading: Path
+    pages: Path  # single pages, with blanks, for a booklet program
+    booklet: Path  # both sides of each sheet
+    fronts: Path
+    backs: Path
+    made: Booklet
+
+
+def write_book(
+    folder: Path, name: str, pages: list[ComposedPage], style: Style, title: str,
+    sheet: str | None, turn: bool, reverse: bool,
+) -> Files:  # fmt: skip
+    """Every way to read or print a comic."""
+    choose_sheet(style.size, sheet)  # before anything is written
+    folder.mkdir(exist_ok=True)
+    ends = ("", "-pages", "-booklet", "-fronts", "-backs")
+    paths = [folder / f"{name}{end}.pdf" for end in ends]
+    write_reading_pdf(str(paths[0]), pages, style, title)
+    write_reading_pdf(str(paths[1]), for_folding(pages), style, title)
+    for path, part in zip(paths[2:], ("all", "fronts", "backs"), strict=True):
+        # Only the backs printed by hand can need another order.
+        back = reverse and part == "backs"
+        made = write_booklet_pdf(str(path), pages, style, title, sheet, part, turn, back)
+    return Files(*paths, made)
 
 
 def _marks(pen: Pen, r: Rect) -> None:

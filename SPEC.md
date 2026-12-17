@@ -85,7 +85,7 @@ Each of these was done by a person or a chat assistant, and the app has to do it
         panels/p01-03.json       the exact settings that made it
         panels/letter.png        a panel with a name uses it in place of its position
         pages/page-01.png        built; can be remade at any time
-        book/<issue>.pdf         built, with <issue>-booklet.pdf beside it
+        book/<issue>.pdf         built, with -booklet, -fronts, -backs and -pages beside it
 
 A character may have more than one look (Calder in diving kit, Calder bare-faced, Calder at 55). Each look has its own description and reference views.
 
@@ -207,7 +207,7 @@ Choose the size before making pictures. Layouts are shares of the page, so chang
 | `panel` | Builds the prompt from style, character and scene, passes at most three references, makes several candidates, records the pick |
 | `check` | Suggests improvements to a script, such as scenes too short to draw. Plain rules, no model, changes nothing |
 | `page` | Lays out pages with borders, gutters, captions and balloons. Panels with no picture get a labelled placeholder |
-| `book` | Makes a reading PDF, and a booklet PDF to print double-sided, fold and staple |
+| `book` | Makes a reading PDF, and PDFs to print a booklet: both sides of each sheet, the fronts and the backs apart, and single pages with blanks for a booklet program. The backs follow the printer test made in the app |
 | `regenerate` | Makes a panel again from its saved settings |
 | `serve` | Opens the app on this computer |
 | `styles` | Lists the ready-made art styles and their words |

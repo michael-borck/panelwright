@@ -19,6 +19,7 @@ from .characters import BASE, THING_VIEWS, VIEWS, load_look
 from .checks import ComicError
 from .layout import Placed, lay_out
 from .matter import made_by_models
+from .printing import load_printing, paper
 from .project import Project, Style, create_project
 from .render import ComposedPage, compose
 from .script import Script, load_script
@@ -157,20 +158,23 @@ def book(
     sheet: str | None = typer.Option(None, help="Paper for the booklet: a4, letter or a3."),
     project: Path | None = PROJECT,
 ) -> None:
-    """Make a PDF to read, and a booklet PDF to print, fold and staple."""
+    """Make a PDF to read, and booklet PDFs to print, fold and staple."""
     style, script, folder, pages = _compose(issue, project)
-    books.choose_sheet(style.size, sheet)  # before anything is written
-    out = folder / "book"
-    out.mkdir(exist_ok=True)
-    reading, booklet = out / f"{folder.name}.pdf", out / f"{folder.name}-booklet.pdf"
+    printing = load_printing()
     title = script.title or folder.name
-    books.write_reading_pdf(str(reading), pages, style, title)
-    made = books.write_booklet_pdf(str(booklet), pages, style, title, sheet)
-    typer.echo(f"To read:  {reading}")
-    typer.echo(f"To print: {booklet}")
+    files = books.write_book(
+        folder / "book", folder.name, pages, style, title, sheet or paper(printing, style.size),
+        printing.turn, printing.reverse,
+    )  # fmt: skip
+    made = files.made
+    how = "as your printer test found" if printing.tested else "flipped on the short edge"
+    typer.echo(f"To read: {files.reading}")
+    typer.echo(f"To print on both sides at once: {files.booklet}")
+    typer.echo(f"To print one side, then the other: {files.fronts.name}, then {files.backs.name}")
+    typer.echo(f"For a booklet program, with blank pages added: {files.pages.name}")
     typer.echo(
         f"  {made.sheets} {made.sheet.upper()} sheet{'s' * (made.sheets != 1)}, landscape, at "
-        "actual size, double-sided, flipped on the short edge"
+        f"actual size, {how}"
     )
     if made.trim:
         typer.echo("  Fold and staple, then trim to the corner marks")

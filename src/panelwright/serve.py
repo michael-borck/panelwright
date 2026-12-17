@@ -30,6 +30,7 @@ from .direct import handles
 from .edit import replace_file, set_lettering, set_scene, set_values
 from .layout import Placed, lay_out
 from .matter import made_by_models
+from .printing import Printing, load_printing, paper, save_printing, write_test_pdf
 from .project import FONTS, LETTERING, Project, load_style
 from .queue import Queue
 from .render import compose
@@ -346,6 +347,11 @@ def create_app(project: Project) -> FastAPI:
         except ComicError as e:
             result["look"]["error"] = str(e).replace(f"{root}/", "")
         result["helper"] = story.settings.public()
+        try:
+            papers = books.sheets_for(project.style().size)
+        except ComicError:
+            papers = []
+        result["printing"] = asdict(load_printing()) | {"papers": papers}
         if names:
             result["issue"] = issue_state(issue if issue in names else names[0])
         return result
@@ -540,22 +546,41 @@ def create_app(project: Project) -> FastAPI:
         pictures.choose(place.folder, number, place.target)
         return {"number": number}
 
+    @app.post("/api/printing")
+    async def set_printing(request: Request) -> dict:
+        data = await request.json()
+        values = {k: v for k, v in data.items() if k in Printing.__annotations__}
+        save_printing(replace(load_printing(), **values))
+        return {}
+
+    @app.get("/api/print-test/{way}-{part}.pdf")
+    def print_test(way: str, part: str) -> Response:
+        out = io.BytesIO()
+        sheet = books.choose_sheet(
+            project.style().size, paper(load_printing(), project.style().size)
+        )
+        with drawing:
+            write_test_pdf(out, way, part, sheet)
+        return Response(out.getvalue(), media_type="application/pdf")
+
     @app.post("/api/book")
     def make_book(ask: Issue) -> dict:
         folder = project.issue(ask.issue)
         style, script = project.style(), load_script(folder / "script.yml")
-        out = folder / "book"
-        reading, booklet = out / f"{folder.name}.pdf", out / f"{folder.name}-booklet.pdf"
+        now = load_printing()
         with drawing:
             pages = [compose(p, style, root, folder) for p in script.book]
-            books.choose_sheet(style.size, None)
-            out.mkdir(exist_ok=True)
             title = script.title or folder.name
-            books.write_reading_pdf(str(reading), pages, style, title)
-            made = books.write_booklet_pdf(str(booklet), pages, style, title, None)
+            files = books.write_book(
+                folder / "book", folder.name, pages, style, title, paper(now, style.size), now.turn,
+                now.reverse,
+            )  # fmt: skip
+        made = files.made
         return {
-            "reading": url(reading),
-            "booklet": url(booklet),
+            **{
+                k: url(getattr(files, k))
+                for k in ("reading", "pages", "booklet", "fronts", "backs")
+            },
             "sheets": made.sheets,
             "sheet": made.sheet.upper(),
             "trim": made.trim,

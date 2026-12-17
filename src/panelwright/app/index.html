@@ -93,6 +93,7 @@ aside { position: sticky; top: 16px; align-self: start; display: grid; gap: 12px
 .sheet .side { width: 12px; height: 22px; margin: -11px 0 0 -6px; border-radius: 4px; background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 4px #0006; cursor: ew-resize; }
 .small[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .sheet.adding button { cursor: crosshair; } .sheet.adding button:hover { outline-style: dashed; }
+.steps { margin: 0; padding-left: 22px; display: grid; gap: 12px; }
 .letters + .letters { border-top: 1px solid var(--border); padding-top: 12px; }
 .fonts { max-height: 260px; overflow-y: auto; display: grid; } .fonts button { text-align: left; border: 0; background: none; font-size: 18px; padding: 6px 8px; } .fonts button:hover { background: var(--surface-2); }
 input[type=color] { width: 40px; height: 32px; padding: 2px; }
@@ -1000,16 +1001,72 @@ const toCover = name => h('button', { class: 'link', onclick: () => { Object.ass
 function Book() {
   const issue = state.issue, all = issue?.pages.flatMap(p => p.panels) || [];
   const missing = all.filter(p => !p.chosen && !p.given);
-  return h('div', { class: 'card' }, h('h2', {}, 'Book'),
-    h('p', { class: 'muted' }, 'A PDF to read, and a booklet to print, fold and staple. Both can be made again at any time.'),
+  return [h('div', { class: 'card' }, h('h2', {}, 'Book'),
+    h('p', { class: 'muted' }, 'A PDF to read, and the files to print a booklet. They can be made again at any time.'),
     issue && !issue.error && !(issue.pages.some(p => p.number === 0) && issue.pages.some(p => p.number === -1)) && h('p', {}, 'It has no ', [!issue.pages.some(p => p.number === 0) && 'cover', !issue.pages.some(p => p.number === -1) && 'back page'].filter(Boolean).join(' or '), ' yet. ', toCover('Add one')),
     issue?.ai_made > 0 && !issue.pages.some(p => p.matter?.ai) && h('p', {}, `AI made ${many(issue.ai_made, 'picture')} in it, and the book does not say so. `, toCover('Say how AI was used')),
     missing.length > 0 && h('p', {}, `${missing.length} panel${missing.length === 1 ? ' has' : 's have'} no picture yet and will show a grey box: ${missing.map(p => p.id).join(', ')}.`),
     h('div', {}, h('button', { class: 'primary', disabled: !all.length || busy.has('book'), onclick: () => act('book', async () => { book = await call('POST', '/api/book', { issue: issue.name }); }) }, busy.has('book') ? 'Making the book…' : 'Make the book')),
     book && h('div', { class: 'stack' },
-      h('div', { class: 'row' }, h('a', { class: 'button', href: book.reading, target: '_blank', rel: 'noopener' }, 'Open the PDF to read'), h('a', { class: 'button', href: book.booklet, target: '_blank', rel: 'noopener' }, 'Open the booklet to print')),
-      h('p', { class: 'muted' }, `Print the booklet on ${book.sheets} ${book.sheet} sheet${book.sheets === 1 ? '' : 's'}, landscape, at actual size, double-sided, flipped on the short edge.${book.trim ? ' Fold and staple, then trim to the corner marks.' : ''}`),
-      book.warnings.length > 0 && h('ul', { class: 'advice' }, book.warnings.map(w => h('li', {}, w)))));
+      h('div', { class: 'row' }, h('a', { class: 'button', href: book.reading, target: '_blank', rel: 'noopener' }, 'Open the PDF to read')),
+      book.warnings.length > 0 && h('ul', { class: 'advice' }, book.warnings.map(w => h('li', {}, w))))),
+    h('div', { class: 'card' }, h('h2', {}, 'Print a booklet'), printing(all.length > 0))];
+}
+
+const pdf = (href, name, cls = 'button') => h('a', { class: cls, href, target: '_blank', rel: 'noopener' }, name);
+let trial = null;  // the printer test: what has been answered so far
+
+function printing(ready) {
+  const now = state.printing, manual = now.way === 'manual', app = ui.print === 'app';
+  // The booklet is drawn to suit the printer, so a new answer means making it again.
+  const set = values => act('printing', async () => { await call('POST', '/api/printing', values); if (book) book = await call('POST', '/api/book', { issue: state.issue.name }); });
+  // What the test found holds for one way of printing only.
+  const way = way => { trial = null; ui.print = 'sheets'; if (way === now.way) draw(); else set({ way, turn: false, reverse: false, tested: false }); };
+  const pick = (on, name, about, onclick) => h('button', { role: 'radio', 'aria-checked': String(on), onclick }, h('strong', {}, name), h('span', {}, about));
+  const total = book && `${many(book.sheets, 'sheet')} of ${book.sheet} paper`;
+  const wait = h('p', { class: 'muted' }, ready ? (busy.has('book') || busy.has('printing') ? 'Making the book…' : 'Press “Make the book” above, and the files to print appear here.') : 'There are no panels yet.');
+  const scale = h('p', { class: 'muted' }, 'In the print window choose landscape if it asks, and “Actual size” or “Scale 100%”. Most printers leave a thin white edge, even round a cover.');
+  const finish = book?.trim ? 'Fold the stack, staple it on the fold, then trim to the corner marks.' : 'Fold the stack in half and staple it on the fold.';
+  return h('div', { class: 'stack' },
+    h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'How to print' },
+      pick(!app && !manual, 'Both sides at once', 'Your printer turns the paper over by itself.', () => way('duplex')),
+      pick(!app && manual, 'One side, then the other', 'You put the paper back in for the second side.', () => way('manual')),
+      pick(app, 'With a booklet program', 'Such as Create Booklet. It arranges the pages itself.', () => { trial = null; ui.print = 'app'; draw(); })),
+    app ? (book ? h('div', { class: 'stack' }, h('div', {}, pdf(book.pages, 'Open the single pages')),
+        h('p', { class: 'muted' }, `One page after another at their own size, ${book.blanks ? `with ${many(book.blanks, 'blank page')} added` : 'with no blanks needed'} so that the number divides by four and the last page is on the outside. Open it in your booklet program, and let that do the rest.`)) : wait)
+    : [h('label', { class: 'row muted' }, 'Paper', h('select', { 'data-key': 'paper', onchange: e => set({ sheet: e.target.value }) },
+        h('option', { value: '', selected: !now.sheet }, 'Best fit'), now.papers.map(p => h('option', { value: p, selected: p === now.sheet }, p.length < 3 ? p.toUpperCase() : 'Letter')))),
+      now.tested && !trial ? h('p', {}, 'Set up for your printer. ', h('button', { class: 'link', onclick: () => { trial = {}; draw(); } }, 'Test it again'))
+        : trial ? printerTest(manual, set)
+        : h('div', { class: 'offer' }, h('p', {}, manual ? 'Printers differ in how the paper has to go back in. A test on two sheets finds out, once.' : 'Printers differ in how they turn the paper over, and the wrong way prints every second side upside down. A test on one sheet finds out, once.'),
+            h('div', {}, h('button', { class: 'primary', onclick: () => { trial = {}; draw(); } }, 'Test my printer'))),
+      !trial && (!book ? wait : manual
+        ? h('div', { class: 'stack' }, h('ol', { class: 'steps' },
+            h('li', {}, pdf(book.fronts, 'Open the fronts'), ` and print them, one-sided, on ${total}.`),
+            h('li', {}, 'Put the printed stack back in the tray just as you did in the test. Do not change its order.'),
+            h('li', {}, pdf(book.backs, 'Open the backs'), ' and print them, one-sided.'),
+            h('li', {}, finish)), scale)
+        : h('div', { class: 'stack' }, h('div', {}, pdf(book.booklet, 'Open the booklet')),
+            h('p', {}, `Print it double-sided on ${total}, ${now.tested ? 'with the same two-sided setting as in the test' : 'flipped on the short edge'}. ${finish}`), scale))]);
+}
+
+function printerTest(manual, set) {
+  const open = part => `/api/print-test/${manual ? 'manual' : 'duplex'}-${part}.pdf?paper=${state.printing.sheet}`;
+  const say = values => { Object.assign(trial, values); draw(); };
+  const done = turn => { const reverse = !!trial.reverse; trial = null; set({ turn, reverse, tested: true }); };
+  const choice = (name, onclick) => h('button', { class: 'small', onclick }, name);
+  return h('div', { class: 'offer' }, h('h3', {}, 'Printer test'),
+    manual ? h('ol', { class: 'steps' },
+        h('li', {}, pdf(open('fronts'), 'Open the test fronts'), ' and print them, one-sided, at actual size.'),
+        h('li', {}, 'Put both sheets back in the tray together, so that the blank sides get printed. Remember which way you put them.'),
+        h('li', {}, pdf(open('backs'), 'Open the test backs'), ' and print them.'))
+      : h('p', {}, pdf(open('all'), 'Open the test sheet'), ' and print it double-sided, at actual size. Any two-sided setting will do, as long as you use the same one for the booklet.'),
+    manual && trial.reverse === undefined ? h('div', { class: 'stack' }, h('p', {}, h('strong', {}, 'What is on the other side of FRONT 1?')),
+        trial.same && h('p', { class: 'bad' }, 'Then the stack went in the wrong way over. Turn the whole stack over when you put it back, and try the test again.'),
+        h('div', { class: 'row' }, choice('BACK 1', () => say({ reverse: false })), choice('BACK 2', () => say({ reverse: true })), choice('Nothing. Both are on one side', () => say({ same: true }))))
+      : h('div', { class: 'stack' }, h('p', {}, h('strong', {}, 'Hold a FRONT the right way up and turn it over from left to right, like a page in a book. Is BACK the right way up?')),
+        h('div', { class: 'row' }, choice('Yes', () => done(false)), choice('No, it is upside down', () => done(true)))),
+    h('div', {}, h('button', { class: 'link', onclick: () => { trial = null; draw(); } }, 'Stop the test')));
 }
 
 addEventListener('beforeunload', e => { if (Object.keys(drafts).some(k => drafts[k] && !k.startsWith('copy-') && k !== 'newName' && k !== 'fontFind')) e.preventDefault(); });
