@@ -456,11 +456,11 @@ def create_app(project: Project) -> FastAPI:
     # Changing
 
     @app.post("/api/look")
-    async def set_look(request: Request) -> dict:
-        data = await request.json()
+    def set_look(data: dict) -> dict:
         known = {"art", "words", "negative", "model", "ref_model", "candidates", "trim"}
         values = {k: v for k, v in data.items() if k in known}
-        set_values(root / "style.yml", values, load_style)
+        with story.editing:
+            set_values(root / "style.yml", values, load_style)
         return {}
 
     @app.post("/api/lettering")
@@ -499,14 +499,15 @@ def create_app(project: Project) -> FastAPI:
         if new.kind not in FOLDERS or not NAME.fullmatch(new.name):
             raise ComicError(f"there is no {new.kind} '{new.name}'")
         path = root / FOLDERS[new.kind] / new.name / f"{new.kind}.yml"
-        data = read_yaml(path)
-        looks = (data.get("looks") or {}) if isinstance(data, dict) else {}
-        if new.look is not None and new.look not in looks:
-            raise ComicError(f"{new.name} has no look '{new.look}'")
-        if new.look is None and not looks and not new.description.strip():
-            raise ComicError("describe it in a few words")
-        under = () if new.look is None else ("looks", new.look)
-        set_values(path, {"description": new.description.strip()}, read_yaml, under)
+        with story.editing:
+            data = read_yaml(path)
+            looks = (data.get("looks") or {}) if isinstance(data, dict) else {}
+            if new.look is not None and new.look not in looks:
+                raise ComicError(f"{new.name} has no look '{new.look}'")
+            if new.look is None and not looks and not new.description.strip():
+                raise ComicError("describe it in a few words")
+            under = () if new.look is None else ("looks", new.look)
+            set_values(path, {"description": new.description.strip()}, read_yaml, under)
         return {}
 
     @app.post("/api/scene")

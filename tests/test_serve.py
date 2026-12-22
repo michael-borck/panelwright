@@ -2,6 +2,7 @@
 
 import io
 import json
+import threading
 import time
 
 import pytest
@@ -237,3 +238,23 @@ def test_a_split_keeps_the_title(app):  # noqa: F811
     ok(app.post("/api/split", json={"issue": made, "how": "rules"}))
     ok(app.post("/api/split/use", json={"issue": made, "version": state()["version"]}))
     assert state()["title"] == "One Screw Short"
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/look", {"words": "ink"}),
+        ("/api/lettering", {"name": "caption", "size": 11}),
+        ("/api/describe", {**COAT, "description": "a red coat"}),
+    ],
+)
+def test_a_change_waits_for_the_one_before_it(app, path, body):
+    """Each reads a file and then writes it, so two at once could lose one."""
+    replies = []
+    sent = threading.Thread(target=lambda: replies.append(app.post(path, json=body)))
+    with app.app.state.story.editing:
+        sent.start()
+        sent.join(0.3)
+        assert not replies
+    sent.join(10)
+    ok(replies[0])
