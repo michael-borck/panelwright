@@ -80,14 +80,32 @@ fn python(runtime: &Path) -> PathBuf {
     }
 }
 
-/// Set up Python the first time, and again when the app is a new version.
+/// Whether a set-up was finished. Its marker is written last, so one cut short does not count.
+fn finished(runtime: &Path) -> bool {
+    runtime.join("build-id").exists() && python(runtime).exists()
+}
+
+/// Every set-up there is, finished or not.
+fn runtimes(home: &Path) -> Vec<PathBuf> {
+    let Ok(found) = fs::read_dir(home) else {
+        return Vec::new();
+    };
+    found
+        .flatten()
+        .filter(|f| f.file_name().to_string_lossy().starts_with("runtime"))
+        .map(|f| f.path())
+        .collect()
+}
+
+/// Set up Python the first time, and again when the app is a new version. Each version has a folder
+/// of its own, so the last one still works if this fails. Returns the folder.
 fn set_up(app: &AppHandle, home: &Path) -> Result<PathBuf, String> {
     let parts = app.path().resource_dir().map_err(why)?.join("parts");
     let wanted = fs::read_to_string(parts.join("build-id")).map_err(why)?;
-    let runtime = home.join("runtime");
-    let marker = runtime.join("build-id"); // written last, so a set-up cut short is done again
-    if fs::read_to_string(&marker).is_ok_and(|had| had == wanted) && python(&runtime).exists() {
-        return Ok(python(&runtime));
+    let short: String = wanted.chars().take(12).collect();
+    let runtime = home.join(format!("runtime-{short}"));
+    if finished(&runtime) {
+        return Ok(runtime);
     }
     let wheel = fs::read_dir(&parts)
         .map_err(why)?
@@ -111,8 +129,8 @@ fn set_up(app: &AppHandle, home: &Path) -> Result<PathBuf, String> {
         .args(["pip", "install", "--no-deps", "--offline", "--python"])
         .arg(python(&runtime))
         .arg(wheel))?;
-    fs::write(marker, wanted).map_err(why)?;
-    Ok(python(&runtime))
+    fs::write(runtime.join("build-id"), wanted).map_err(why)?;
+    Ok(runtime)
 }
 
 /// Start the server, and wait for it to say where it is.
@@ -181,11 +199,33 @@ async fn start(app: AppHandle) -> Result<String, String> {
     let url = tauri::async_runtime::spawn_blocking(move || {
         let home = handle.path().app_local_data_dir().map_err(why)?;
         fs::create_dir_all(&home).map_err(why)?;
-        let python = set_up(&handle, &home)?;
-        serve(&handle, &home, &python)
+        let (runtime, problem) = match set_up(&handle, &home) {
+            Ok(runtime) => (runtime, None),
+            // Such as after an update, with no internet. The next start tries again.
+            Err(e) => match runtimes(&home).into_iter().find(|r| finished(r)) {
+                Some(last) => (last, Some(e)),
+                None => return Err(e),
+            },
+        };
+        let url = serve(&handle, &home, &python(&runtime))?;
+        if problem.is_none() {
+            for old in runtimes(&home).iter().filter(|r| **r != runtime) {
+                let _ = fs::remove_dir_all(old);
+            }
+        }
+        Ok::<_, String>((url, problem))
     })
     .await
     .map_err(why)??;
+    let (url, problem) = url;
+    if let Some(e) = problem {
+        let text = format!(
+            "Panelwright is using the version you had before. Connect to the internet, then close \
+             it and open it again to finish.\n\n{e}"
+        );
+        let ok = MessageDialogButtons::Ok;
+        ask(&app, "The update is not finished", &text, ok, |_| {});
+    }
     tauri::async_runtime::spawn(offer_update(app));
     // The first screen goes there itself. If this did it, the page would change before it had its
     // answer, and Tauri would then call this a second time.
@@ -230,8 +270,21 @@ async fn offer_update(app: AppHandle) {
             return;
         }
         tauri::async_runtime::spawn(async move {
+            // The server runs until the whole update is here, so a lost connection costs nothing.
+            let data = match update.download(|_, _| {}, || {}).await {
+                Ok(data) => data,
+                Err(e) => {
+                    return ask(
+                        &asked,
+                        "The new version could not be downloaded",
+                        &format!("{e}\n\nYou can carry on with the one you have."),
+                        MessageDialogButtons::Ok,
+                        |_| {},
+                    )
+                }
+            };
             stop(&asked);
-            match update.download_and_install(|_, _| {}, || {}).await {
+            match update.install(data) {
                 Ok(()) => asked.restart(),
                 Err(e) => ask(
                     &asked,

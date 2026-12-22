@@ -7,7 +7,8 @@ A window round `panelwright serve`, made with Tauri.
 - The app carries the Panelwright package, a list of the exact libraries it needs, and
   [uv](https://docs.astral.sh/uv/). `prepare.py` gathers them before a build.
 - The first time it opens, and after each update, uv sets up a private Python in the app's own data
-  folder. That needs the internet. Nothing else on the computer changes.
+  folder. That needs the internet. Nothing else on the computer changes. If it fails after an update,
+  the last set-up is used, and the next start tries again.
 - Then it starts the server, which only this computer can reach, and shows its page. The server
   stops when the window closes, even if the app crashes.
 - PDFs open in the person's browser, which can print them.
