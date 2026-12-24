@@ -1,5 +1,6 @@
 """The start screen, the settings, and changing from one comic to another."""
 
+import os
 import stat
 import subprocess
 import sys
@@ -160,7 +161,8 @@ def test_settings_show_no_secret_and_keep_the_rest_of_the_file(desk):
     before = yaml.safe_load(FILE)
     before["providers"]["box"]["model"] = "other"
     assert data == before
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows has no such permissions
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
     ok(desk.post("/api/service/use", json={"name": "gemini"}))
     assert yaml.safe_load(path.read_text())["provider"] == "gemini"
     assert desk.post("/api/service/use", json={"name": "nope"}).status_code == 400
@@ -207,6 +209,13 @@ def test_the_first_service_is_used_and_tried(desk, monkeypatch):
     odd = desk.post("/api/service/test", json={"name": "swarmui"})
     assert odd.status_code == 400 and "does not understand" in odd.json()["error"]
     assert asked[0]["password"] == "pw" and asked[0]["base_url"] == "https://one.example"
+
+
+def test_settings_are_written_as_utf_8(desk):
+    path = given()
+    ok(save(desk, username="José"))
+    assert "José" in path.read_text(encoding="utf-8")
+    assert ok(desk.get("/api/home"))["service"]["services"][0]["username"] == "José"
 
 
 @pytest.mark.parametrize(

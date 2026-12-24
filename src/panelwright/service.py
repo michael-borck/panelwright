@@ -52,8 +52,10 @@ def _write(data: CommentedMap) -> None:
     target = place().resolve()  # it may be a link to where somebody keeps such files
     draft = target.with_name(f"{target.name}.new")
     draft.unlink(missing_ok=True)
-    # Only this person may read it, from the moment it exists.
-    with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+    # Only this person may read it, from the moment it exists. Windows ignores this, and there
+    # the home folder's own permissions decide.
+    kept_private = os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(kept_private, "w", encoding="utf-8") as file:
         file.write(out.getvalue())
     os.replace(draft, target)
 

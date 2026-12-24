@@ -140,13 +140,14 @@ fn serve(app: &AppHandle, home: &Path, python: &Path) -> Result<Url, String> {
     let mut child = command(python)
         .args([
             "-I",
+            "-X",
+            "utf8", // as an option, since -I ignores PYTHONUTF8
             "-m",
             "panelwright",
             "serve",
             "--no-open",
             "--until-closed",
         ])
-        .env("PYTHONUTF8", "1")
         .current_dir(home) // where there is no comic, so it opens on the start screen
         .stdin(Stdio::piped()) // the server stops when this closes, even if this program crashes
         .stdout(Stdio::piped())

@@ -83,8 +83,10 @@ def save_settings(settings: Settings) -> None:
     kept = settings if settings.remember else replace(settings, key="")
     draft = place().with_name(f"{place().name}.new")
     draft.unlink(missing_ok=True)
-    # Only this person may read it, from the moment it exists.
-    with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
+    # Only this person may read it, from the moment it exists. Windows ignores this, and there
+    # the home folder's own permissions decide.
+    kept_private = os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(kept_private, "w", encoding="utf-8") as out:
         out.write("# Panelwright's AI help. Written by the app.\n")
         yaml.safe_dump(asdict(kept), out, sort_keys=False)
     os.replace(draft, place())

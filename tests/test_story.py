@@ -1,6 +1,7 @@
 """Splitting a story, editing panels, and the AI help with a stand-in for the service."""
 
 import json
+import os
 import stat
 
 import anthropic
@@ -355,7 +356,8 @@ def test_the_key_is_kept_safe(app, service, tmp_path):  # noqa: F811
     assert service.calls[-1]["headers"] == {"Authorization": "Bearer sk-secret"}
     ok(app.post("/api/helper", json={"remember": True}))
     assert helper.load_settings().key == "sk-secret"
-    assert stat.S_IMODE(kept.stat().st_mode) == 0o600
+    if os.name == "posix":  # Windows has no such permissions
+        assert stat.S_IMODE(kept.stat().st_mode) == 0o600
     assert (
         app.post("/api/helper", json={"address": "http://a.example", "key": "k"}).status_code == 400
     )
@@ -494,7 +496,7 @@ def test_a_story_drafted_from_an_idea(app, monkeypatch):  # noqa: F811
 
 
 def test_the_example_in_the_story_box_splits():
-    page = (helper.Path(helper.__file__).parent / "app/index.html").read_text()
+    page = (helper.Path(helper.__file__).parent / "app/index.html").read_text(encoding="utf-8")
     example = page.split("const EXAMPLE = `")[1].split("`;")[0]
     plan = split(example)
     assert [len(p.panels) for p in plan.pages] == [2, 1]
