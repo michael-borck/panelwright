@@ -20,7 +20,7 @@ The app, in the order a person meets it:
 
 How it is built: `panelwright serve` is a local web page over the same code as the commands, laid out like Cartwright with tabs on the left and the result always in view on the right. It covers all five steps, with AI help on a tab of its own. Captions, balloons, tails and gutters are dragged on the page itself, and each move is written to the script. Dragging a gutter writes a named layout out as `rows`. A start screen lists the comics opened lately, starts new ones and opens others, and a Settings page sets up limn's service in limn's own file. One comic is open at a time, and a change sent from a tab that still shows another is refused.
 
-The desktop app is a Tauri window round the same page, as limn's is. It carries Panelwright and uv, and sets up a private Python the first time it opens: see [`desktop/README.md`](desktop/README.md). It can be built, but has not been released. `panelwright serve` in a browser stays.
+The desktop app is a Tauri window round the same page, as limn's is. It carries Panelwright and uv, and sets up a private Python the first time it opens: see [`desktop/README.md`](desktop/README.md). The first release was 0.1.0, on 2027-01-01. `panelwright serve` in a browser stays.
 
 The story step can use a language model of the person's choice, with their own key, and works without one. AI help has levels, as Cartwright's has: off, a tutor that only explains, suggestions to accept or not, and writing. A split is a proposal, whoever made it. Every caption and balloon is compared with the story by plain code, not by the model, and any that differ are marked.
 
@@ -229,7 +229,7 @@ Wake Diver's comics use comic art, chosen by Michael on 2026-12-16 over the pain
 
 1. **Pages from placeholders.** Done: `new`, `page` and `book`. Read and check the script, lay out pages, set captions and balloons, make the PDFs. Needs no image model.
 2. **Pictures.** Done: `character`, `thing`, `panel` and `regenerate`, with limn's reference images. The example, *The Kettle*, was finished with them.
-3. **The app.** Built: the web page and the desktop window. Not released.
+3. **The app.** Built: the web page and the desktop window, released as 0.1.0.
 4. **Test on two pages.** Next. Pages 1 and 3 of Wake Diver's *The Kittiwake*: a bare face, a full diving kit, and three near-identical panels in a row. Compare the models limn offers, and both styles.
 5. **Finish that comic**, then use the tool on a second game to find what was too particular to the first.
 

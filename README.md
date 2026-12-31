@@ -4,9 +4,13 @@ An app for making short comics one panel at a time, on your own computer. The sa
 
 It is being made for short pack-in comics to go with new Atari 2600 games, like the ones Atari put in its boxes in the early 1980s.
 
-**Status:** early. The app covers the whole way from a story to a booklet, and a desktop version can be built, though there is no release to download yet. A panel without a picture gets a grey placeholder that says what belongs there. One comic has been finished with it, the four-page [example](example/issues/kettle/script.yml). The plan is in [`SPEC.md`](SPEC.md).
+**Status:** early. The app covers the whole way from a story to a booklet, and there is a [desktop version to download](https://github.com/michael-borck/panelwright/releases/latest). A panel without a picture gets a grey placeholder that says what belongs there. One comic has been finished with it, the four-page [example](example/issues/kettle/script.yml). The plan is in [`SPEC.md`](SPEC.md).
 
-## Try it
+## Get the app
+
+[Download it](https://github.com/michael-borck/panelwright/releases/latest) for macOS, Windows or Linux. The Mac version is signed and notarized. The Windows and Linux ones are not signed, so Windows may warn you before it opens. The first time it opens, it downloads a Python of its own and the libraries it needs, which can take a few minutes.
+
+## Run it from this folder
 
 You need [uv](https://docs.astral.sh/uv/). From this folder:
 
@@ -34,7 +38,7 @@ panelwright serve
 
 This opens a web page, which only your own computer can reach. **Comics** lists the ones you opened lately, starts a new one, or finds one in a folder. It also has a finished comic to explore, *The Kettle*. You get a copy of your own, so change anything you like. **Settings** has the service that makes pictures, which is kept in limn's `~/.limn.yaml`, and the folder for new comics. Run inside a comic's folder, or with `--project ~/my-comic`, it opens that comic straight away.
 
-The same app can be built with a window of its own: see [desktop/README.md](desktop/README.md). There is no release to download yet.
+The desktop app is the same page in a window of its own. [desktop/README.md](desktop/README.md) says how it works and how to build it.
 
 Once a comic is open, the whole workflow is on the page. The comic's pages stay in view on the right, and clicking a panel opens it.
 
