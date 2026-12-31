@@ -40,6 +40,7 @@ from .script import BACK, COVER, load_script
 from .shelf import comic_id
 from .story_api import Changed, Story, add_story, layouts, panel_state
 from .story_api import version as _version
+from .unfinished import put_right
 
 NAMES = {COVER: "Cover", BACK: "Back page"}
 HERE = {"127.0.0.1", "localhost"}
@@ -172,6 +173,10 @@ def guard(app: FastAPI) -> None:
 
 def create_app(project: Project) -> FastAPI:
     root = project.root.resolve()
+    try:
+        put_right(root)
+    except OSError as e:
+        raise ComicError(f"a change to this comic was cut off, and undoing it failed: {e}") from e
     project = Project(root)
     queue = Queue(root)
     story = Story(project, queue)

@@ -24,6 +24,7 @@ from .printing import load_printing, paper
 from .project import Project, Style, create_project
 from .render import ComposedPage, compose
 from .script import Script, load_script
+from .unfinished import is_unfinished
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -37,6 +38,17 @@ ISSUE = typer.Argument(None, help="The issue's folder name. Not needed when ther
 PROJECT = typer.Option(
     None, "--project", "-p", help="The comic project's folder. Found if left out."
 )
+
+
+def _comic(start: Path | None) -> Project:
+    """The project, unless the app is partway through moving its pictures or was cut off there."""
+    found = Project.find(start)
+    if is_unfinished(found.root):
+        raise ComicError(
+            "a change to this comic has not finished. If Panelwright is open, wait a moment. If it "
+            "was cut off, open the comic with `panelwright serve`, which puts it back as it was"
+        )
+    return found
 
 
 def explained(command):
@@ -141,7 +153,7 @@ def styles() -> None:
 @explained
 def check(issue: str | None = ISSUE, project: Path | None = PROJECT) -> None:
     """Check a script and suggest improvements. Changes nothing, and needs no image model."""
-    comic = Project.find(project)
+    comic = _comic(project)
     style, folder = comic.style(), comic.issue(issue)
     script = load_script(folder / "script.yml")
     found = script_advice(script, comic)
@@ -318,7 +330,7 @@ def _cast(
     project: Path | None,
 ) -> None:
     _one_job(change, start, ref, upload, pick)
-    comic = Project.find(project)
+    comic = _comic(project)
     who = load_look(comic.root, name, look, kind)
     if view is None:
         if who.picture(BASE).is_file():
@@ -368,7 +380,7 @@ def panel(
 ) -> None:
     """Make candidate pictures for a panel, and keep the one you choose."""
     _one_job(change, start, ref, upload, pick)
-    comic = Project.find(project)
+    comic = _comic(project)
     style, folder = comic.style(), comic.issue(issue)
     script = load_script(folder / "script.yml")
     found = _find_panel(script, name, style)
@@ -394,7 +406,7 @@ def regenerate(
     project: Path | None = PROJECT,
 ) -> None:
     """Make a panel's picture again from its saved settings. The chosen picture stays."""
-    comic = Project.find(project)
+    comic = _comic(project)
     style, folder = comic.style(), comic.issue(issue)
     key = _find_panel(load_script(folder / "script.yml"), name, style).panel.id
     target = folder / "panels" / f"{key}.png"
@@ -488,7 +500,7 @@ def _pick(folder: Path, number: int, target: Path) -> None:
 def _compose(
     issue: str | None, root: Path | None, number: int | None = None
 ) -> tuple[Style, Script, Path, list[ComposedPage]]:
-    project = Project.find(root)
+    project = _comic(root)
     style = project.style()
     folder = project.issue(issue)
     script = load_script(folder / "script.yml")

@@ -10,6 +10,7 @@ from pathlib import Path
 from .checks import ComicError, Problems, read_yaml
 from .edit import name_look, set_values
 from .script import load_script
+from .unfinished import FOLDER, all_or_nothing
 
 BASE = "base"  # the first picture of a character. The views are made from it
 VIEWS = {
@@ -169,30 +170,33 @@ def add_look(
     scripts = sorted((root / "issues").glob("[!.]*/script.yml"))
     for script in scripts:
         load_script(script)  # before anything moves, so that all of it can be done
-    moves = {}
-    views = (BASE, *(f"ref_{v}" for v in (VIEWS if kind == "character" else THING_VIEWS)))
     inside = f"{FOLDERS[kind]}/{name}"
-    (folder / first).mkdir(exist_ok=True)
+    files, moves = [], {}  # what moves on the disk, and the same as the records name it
+    views = (BASE, *(f"ref_{v}" for v in (VIEWS if kind == "character" else THING_VIEWS)))
     for view in views:
-        for end in (".png", ".json"):
-            if (folder / f"{view}{end}").exists():
-                (folder / f"{view}{end}").rename(folder / first / f"{view}{end}")
-        moves[f"{inside}/{view}.png"] = f"{inside}/{first}/{view}.png"
         bare = view.removeprefix("ref_")
-        if (folder / "candidates" / bare).is_dir():
-            (folder / "candidates" / first).mkdir(exist_ok=True)
-            (folder / "candidates" / bare).rename(folder / "candidates" / first / bare)
+        for end in (".png", ".json"):
+            files.append((folder / f"{view}{end}", folder / first / f"{view}{end}"))
+        files.append((folder / "candidates" / bare, folder / "candidates" / first / bare))
+        moves[f"{inside}/{view}.png"] = f"{inside}/{first}/{view}.png"
         moves[f"{inside}/candidates/{bare}/"] = f"{inside}/candidates/{first}/{bare}/"
-    repoint([p for p in root.rglob("[!.]*.json") if "earlier" not in p.parts], moves)
+    files = [(source, target) for source, target in files if source.exists()]
+
+    def records() -> list[Path]:
+        every = [p for p in root.rglob("[!.]*.json") if not {"earlier", FOLDER} & {*p.parts}]
+        return [p for p in every if f'"{inside}/' in p.read_text(encoding="utf-8", errors="ignore")]
+
     was = str(data.get("description") or "").strip()
     # All of it goes to the first look. "Tall, with five shelves" is not true of a heap of planks.
     both = {
         first: {"description": was},
         look: {"description": description.strip(), **({"from": first} if alike else {})},
     }
-    set_values(path, {"description": None, "looks": both}, read_yaml)
-    for script in scripts:
-        name_look(script, FOLDERS[kind], name, first, load_script)
+    with all_or_nothing(root, files, [path, *scripts, *records()]):
+        repoint(records(), moves)
+        set_values(path, {"description": None, "looks": both}, read_yaml)
+        for script in scripts:
+            name_look(script, FOLDERS[kind], name, first, load_script)
 
 
 def _known(root: Path, kind: str, name: str) -> None:
