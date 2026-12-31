@@ -6,9 +6,9 @@ A first draft, 2026-12-16. Anything here can change.
 
 Make short comics in which a character stays the same from panel to panel and from issue to issue, and make them repeatable: every page can be rebuilt from files kept in git.
 
-## Where it is heading
+## The app
 
-A desktop app, in the spirit of Cartwright, in which a person makes a whole comic without a chat assistant or a command line. The commands come first because the app will use the same code. Decided by Michael on 2026-12-16.
+A desktop app, in the spirit of Cartwright, in which a person makes a whole comic without a chat assistant or a command line. Decided by Michael on 2026-12-16. The commands came first, and the app uses the same code.
 
 The app, in the order a person meets it:
 
@@ -18,7 +18,9 @@ The app, in the order a person meets it:
 4. **Pictures.** Make candidates for a panel, pick one, or ask for one change to it. Pictures are made in a queue, so the person can carry on.
 5. **Book.** Read it, then save the PDFs.
 
-How it is built: `panelwright serve` is a local web page over the same code as the commands, laid out like Cartwright with tabs on the left and the result always in view on the right. It covers all five steps, with AI help on a tab of its own. Captions, balloons, tails and gutters are dragged on the page itself, and each move is written to the script. Dragging a gutter writes a named layout out as `rows`. A start screen lists the comics opened lately, starts new ones and opens others, and a Settings page sets up limn's service in limn's own file. One comic is open at a time, and a change sent from a tab that still shows another is refused. Still to come: a Tauri window round it, as limn's desktop app has. The web page stays.
+How it is built: `panelwright serve` is a local web page over the same code as the commands, laid out like Cartwright with tabs on the left and the result always in view on the right. It covers all five steps, with AI help on a tab of its own. Captions, balloons, tails and gutters are dragged on the page itself, and each move is written to the script. Dragging a gutter writes a named layout out as `rows`. A start screen lists the comics opened lately, starts new ones and opens others, and a Settings page sets up limn's service in limn's own file. One comic is open at a time, and a change sent from a tab that still shows another is refused.
+
+The desktop app is a Tauri window round the same page, as limn's is. It carries Panelwright and uv, and sets up a private Python the first time it opens: see [`desktop/README.md`](desktop/README.md). It can be built, but has not been released. `panelwright serve` in a browser stays.
 
 The story step can use a language model of the person's choice, with their own key, and works without one. AI help has levels, as Cartwright's has: off, a tutor that only explains, suggestions to accept or not, and writing. A split is a proposal, whoever made it. Every caption and balloon is compared with the story by plain code, not by the model, and any that differ are marked.
 
@@ -78,6 +80,7 @@ Each of these was done by a person or a chat assistant, and the app has to do it
           ref_front.png  ref_3q.png  ref_profile.png  ref_back.png  ref_face.png
         candidates/              pictures not chosen; not kept in git
       things/<name>/             as a character, with thing.yml. Its base picture is usually enough
+      earlier/                 what was removed or replaced, to be put back; not kept in git
       issues/<issue>/
         script.yml               pages, rows, panels, words
         candidates/              pictures not chosen; not kept in git
@@ -86,6 +89,8 @@ Each of these was done by a person or a chat assistant, and the app has to do it
         panels/letter.png        a panel with a name uses it in place of its position
         pages/page-01.png        built; can be remade at any time
         book/<issue>.pdf         built, with -booklet, -fronts, -backs and -pages beside it
+
+Adding a second look moves pictures and changes several files. What is about to change is noted in `.unfinished` first, with copies. If the change fails it is undone at once, and if it is cut off it is undone when the app next opens the comic. The commands refuse to work on the comic until then.
 
 A character may have more than one look (Calder in diving kit, Calder bare-faced, Calder at 55). Each look has its own description and reference views.
 
@@ -223,9 +228,10 @@ Wake Diver's comics use comic art, chosen by Michael on 2026-12-16 over the pain
 ## Order of work
 
 1. **Pages from placeholders.** Done: `new`, `page` and `book`. Read and check the script, lay out pages, set captions and balloons, make the PDFs. Needs no image model.
-2. **Pictures.** Built: `character`, `panel` and `regenerate`, tried on one character and one panel. Connect limn's reference images, then build `character`, `panel` and `regenerate`.
-3. **Test on two pages.** Pages 1 and 3 of Wake Diver's *The Kittiwake*: a bare face, a full diving kit, and three near-identical panels in a row. Compare the models limn offers, and both styles.
-4. **Finish that comic**, then use the tool on a second game to find what was too particular to the first.
+2. **Pictures.** Done: `character`, `thing`, `panel` and `regenerate`, with limn's reference images. The example, *The Kettle*, was finished with them.
+3. **The app.** Built: the web page and the desktop window. Not released.
+4. **Test on two pages.** Next. Pages 1 and 3 of Wake Diver's *The Kittiwake*: a bare face, a full diving kit, and three near-identical panels in a row. Compare the models limn offers, and both styles.
+5. **Finish that comic**, then use the tool on a second game to find what was too particular to the first.
 
 ## Starting points
 
@@ -237,7 +243,7 @@ These are in the RetroVerse projects folder.
 
 limn 0.6.0 or later is needed, for reference images, `generate(prompt, settings, refs=[bytes, ...])`, and for `free_memory(settings)`, which unloads the models on a SwarmUI server.
 
-One trial on 2026-12-16 gave Qwen-Image-Edit the Wake Diver box painting and asked for the same diver standing on a boat. It took about a minute. The hair, black suit, harness and yellow hose carried over. The painted style did not: the result was flat colour with black outlines, although the prompt asked for airbrushed box art. Keeping the painted look is the thing to solve in step 3.
+One trial on 2026-12-16 gave Qwen-Image-Edit the Wake Diver box painting and asked for the same diver standing on a boat. It took about a minute. The hair, black suit, harness and yellow hose carried over. The painted style did not: the result was flat colour with black outlines, although the prompt asked for airbrushed box art. Keeping the painted look is the thing to solve in step 4.
 
 A second trial the same day used the example's lighthouse keeper, with one picture from each model. The base came from juggernautXL_v9.
 
