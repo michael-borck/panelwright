@@ -93,12 +93,26 @@ def button(page, name, **more):
     return page.get_by_role("button", name=name, exact=True, **more)
 
 
+def place(handle):
+    """Where it is, asked in one go, as the page may be drawn again between two questions. Until
+    the comic's page has its picture, what lies over it is not in its place, and while something
+    dragged waits for a new picture there are two of it."""
+    ask = """all => document.querySelector('.sheet img')?.naturalWidth > 0
+        ? all.map(e => e.getBoundingClientRect()).map(r => [r.x, r.y, r.width, r.height]) : []"""
+    found = []
+
+    def settled():
+        found[:] = handle.evaluate_all(ask)
+        return len(found) == 1 and found[0][2] > 0
+
+    until(settled)
+    return found[0]
+
+
 def drag(page, handle, across, down):
-    # Until the page's picture is there, what lies over it has no size and may be drawn again.
     page.wait_for_load_state("networkidle")
-    page.wait_for_function("document.querySelector('.sheet img')?.naturalWidth > 0")
-    box = handle.bounding_box()
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    left, top, wide, high = place(handle)
+    x, y = left + wide / 2, top + high / 2
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x + across / 2, y + down / 2)
@@ -158,15 +172,15 @@ def test_a_save_over_someone_elses_change_is_refused_and_loses_nothing(visit, ro
 def test_dragging_a_caption_and_undoing_it(visit, rooms):
     page = visit(rooms)
     caption = page.get_by_role("button", name="Caption: It was late.")
-    before = caption.bounding_box()
+    before = place(caption)
     drag(page, caption, 120, 60)
     until(lambda: isinstance(script(rooms)["pages"][0]["panels"][0]["captions"][0], dict))
     placed = script(rooms)["pages"][0]["panels"][0]["captions"][0]
     assert placed["text"] == "It was late." and len(placed["at"]) == 2
     expect(button(page, "Place it for me")).to_be_visible()
-    after = caption.bounding_box()
-    assert after["x"] - before["x"] == pytest.approx(120, abs=4)
-    assert after["y"] - before["y"] == pytest.approx(60, abs=4)
+    after = place(caption)
+    assert after[0] - before[0] == pytest.approx(120, abs=4)
+    assert after[1] - before[1] == pytest.approx(60, abs=4)
     button(page, "Undo the last change").click()
     until(lambda: script(rooms)["pages"][0]["panels"][0]["captions"] == ["It was late."])
 
@@ -206,6 +220,32 @@ def test_pictures_and_a_second_state(visit, rooms, limn):  # noqa: F811
     assert script(rooms)["pages"][0]["panels"][0]["things"] == [
         {"name": "shelf", "look": "finished"}
     ]
+
+
+def test_a_picture_that_comes_as_the_page_looks_is_shown(visit, rooms, limn, monkeypatch):  # noqa: F811
+    """The page asks for the queue and for the comic. The pictures come while it asks for the first
+    of the two, or, if that is the comic, just after it."""
+    asked = threading.Event()
+
+    def held_back(*args, **kwargs):
+        asked.wait(20)
+        return limn(*args, **kwargs)
+
+    monkeypatch.setattr("panelwright.pictures.generate", held_back)
+    page = visit(rooms)
+    tab(page, "Cast")
+    button(page, "shelf").click()
+    page.wait_for_load_state("networkidle")
+
+    def slowly(route):
+        asked.set()
+        until(lambda: len(list((rooms / "things/shelf/candidates/base").glob("4.json"))) == 1)
+        time.sleep(0.3)  # for the queue to note that it is done
+        route.continue_()
+
+    page.route("**/api/jobs", slowly)
+    button(page, "Make pictures").click()
+    expect(button(page, "Candidate 4")).to_be_visible()
 
 
 def test_making_the_book(visit, rooms):

@@ -181,13 +181,15 @@ async function act(name, work) {
 
 async function refresh() {
   try {
+    // The queue first. A picture that arrived between the two would otherwise look finished here and
+    // be missing from the state, and nothing would ask again.
+    jobs = await call('GET', '/api/jobs');
     state = await fetchState();
     if (comicId && state.comic !== comicId) { location.reload(); return; }  // opened in another tab
     comicId = state.comic || null;
     if (state.home && !where) where = 'home';
     if (where) home = await call('GET', '/api/home');
     if (state.issue) ui.issue = state.issue.name;
-    jobs = await call('GET', '/api/jobs');
   } catch (e) { toast(e.message === 'Failed to fetch' ? 'Panelwright has stopped. Start it again with `panelwright serve`.' : e.message); }
   draw();
   poll();

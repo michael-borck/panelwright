@@ -156,7 +156,8 @@ def test_words_typed_since_it_was_cut_off_are_kept(shelf, monkeypatch):
     unfinished.put_right(shelf)
     after = tree(shelf)
     kept = {k: v for k, v in after.items() if k.startswith("earlier/") and v is not None}
-    assert typed.encode() in kept.values()
+    assert script.name in {Path(k).name for k in kept}
+    assert typed in [v.decode().replace("\r\n", "\n") for v in kept.values()]
     assert {k: v for k, v in after.items() if not k.startswith("earlier")} == before
 
 
