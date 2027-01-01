@@ -90,6 +90,15 @@ h1 { font-size: clamp(62px, 9.2vw, 138px); line-height: .92; margin-left: -.03em
 .looks .caption { position: absolute; left: -3px; bottom: -3px; padding: 3px 11px; }
 .looks p { margin-top: 24px; font-size: 20px; }
 
+.storm .ways { display: flex; flex-wrap: wrap; gap: 14px 18px; }
+.storm .made { margin-top: 22px; font-size: 20px; max-width: 1240px; }
+.prints { border-bottom: 6px solid var(--ink); }
+.prints .head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px clamp(32px, 5vw, 72px); align-items: end; }
+.prints .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 32px; }
+.prints figure { position: relative; }
+.prints figure img { width: 100%; }
+.prints .caption { position: absolute; left: -3px; top: -3px; border-width: 3px; padding: 4px 13px; }
+
 .get { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 5vw, 72px); align-items: start; }
 .files { display: grid; margin-top: 26px; border: 3px solid var(--ink); }
 .files a { display: flex; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; padding: 15px 18px; text-decoration: none; background: #fff; align-items: baseline; }
@@ -115,10 +124,11 @@ footer { border-top: 2px solid #ffffff38; margin-top: 52px; padding-top: 22px; d
   .art img { clip-path: polygon(0 calc(9% + 6px), 100% 6px, 100% 100%, 0 100%); object-position: 50% 14%; }
   .page > * { grid-column: 1 / -1; }
   .cast img { height: 56vw; max-height: 330px; }
-  .app .two, .get, .who .cols { grid-template-columns: minmax(0, 1fr); }
+  .app .two, .get, .who .cols, .prints .head { grid-template-columns: minmax(0, 1fr); }
   .looks .five { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
   .looks figure { grid-column: span 2; } .looks figure:nth-child(-n + 2) { grid-column: span 3; }
 }
+@media (max-width: 620px) { .prints .three { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 460px) { .looks .caption { font-size: 15px; padding: 2px 7px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
@@ -141,7 +151,7 @@ footer { border-top: 2px solid #ffffff38; margin-top: 52px; padding-top: 22px; d
 <section class="band storm" id="kettle">
   <div class="head">
     <h2>The Kettle, in four pages</h2>
-    <a class="button" href="the-kettle.pdf">Open the PDF</a>
+    <div class="ways"><a class="button" href="the-kettle/">Flick through it</a><a class="button" href="the-kettle.pdf">Open the PDF</a></div>
   </div>
   <div class="strip" tabindex="0" role="group" aria-label="The pages of The Kettle">
     <img src="img/cover.webp" width="1000" height="1419" alt="Cover. The Kettle. Keep the light. Mind the tea.">
@@ -151,6 +161,7 @@ footer { border-top: 2px solid #ffffff38; margin-top: 52px; padding-top: 22px; d
     <img src="img/page-04.webp" width="1000" height="1419" loading="lazy" alt="Page 4. The keeper at the kitchen door whispers: Still whistling. There were always two cups. The log book reads: Lamp lit. Wind south. Tea at nine.">
     <img src="img/back.webp" width="1000" height="1419" loading="lazy" alt="Back page, with two tin cups, the credits and a note on how AI was used.">
   </div>
+  <p class="made">Panelwright makes the booklet to print, a PDF, a web page for your own site, and a CBZ file for comic reader apps.</p>
 </section>
 
 <section class="band">
@@ -211,18 +222,30 @@ footer { border-top: 2px solid #ffffff38; margin-top: 52px; padding-top: 22px; d
   </div>
 </section>
 
+<section class="band prints">
+  <div class="head">
+    <h2>Add a noise, then pick the paper</h2>
+    <p>Put sound effects anywhere, even across the edge of a panel. Paper grain or printed dots go over every picture, so that they look like one book.</p>
+  </div>
+  <div class="three">
+    <figure class="box"><img src="img/print-none.webp" width="488" height="540" loading="lazy" alt="A blue kettle steaming on a stove, with PHWEEEE! across it in big yellow letters"><figcaption class="caption">As it was made</figcaption></figure>
+    <figure class="box"><img src="img/print-grain.webp" width="488" height="540" loading="lazy" alt="The same panel in softer colours, with the grain of rough paper"><figcaption class="caption">Paper grain</figcaption></figure>
+    <figure class="box"><img src="img/print-dots.webp" width="488" height="540" loading="lazy" alt="The same panel in fine dots of coloured ink"><figcaption class="caption">Printed dots</figcaption></figure>
+  </div>
+</section>
+
 <section class="band" id="download">
   <div class="get">
     <div>
       <h2>Download Panelwright</h2>
       <div class="files" id="files">
-        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.1.0/Panelwright_0.1.0_aarch64.dmg" data-end="_aarch64.dmg"><strong>Mac, Apple silicon</strong><span>.dmg, 52 MB</span></a>
-        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.1.0/Panelwright_0.1.0_x64.dmg" data-end="_x64.dmg"><strong>Mac, Intel</strong><span>.dmg, 56 MB</span></a>
-        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.1.0/Panelwright_0.1.0_x64-setup.exe" data-end="_x64-setup.exe"><strong>Windows</strong><span>.exe, 47 MB</span></a>
-        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.1.0/Panelwright_0.1.0_amd64.AppImage" data-end="_amd64.AppImage"><strong>Linux</strong><span>.AppImage, 132 MB</span></a>
-        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.1.0/Panelwright_0.1.0_amd64.deb" data-end="_amd64.deb"><strong>Debian or Ubuntu</strong><span>.deb, 56 MB</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.2.0/Panelwright_0.2.0_aarch64.dmg" data-end="_aarch64.dmg"><strong>Mac, Apple silicon</strong><span>.dmg, 52 MB</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.2.0/Panelwright_0.2.0_x64.dmg" data-end="_x64.dmg"><strong>Mac, Intel</strong><span>.dmg, 56 MB</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.2.0/Panelwright_0.2.0_x64-setup.exe" data-end="_x64-setup.exe"><strong>Windows</strong><span>.exe, 47 MB</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.2.0/Panelwright_0.2.0_amd64.AppImage" data-end="_amd64.AppImage"><strong>Linux</strong><span>.AppImage, 132 MB</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.2.0/Panelwright_0.2.0_amd64.deb" data-end="_amd64.deb"><strong>Debian or Ubuntu</strong><span>.deb, 56 MB</span></a>
       </div>
-      <p class="small" ><span id="version">This is version 0.1.0.</span> The Mac version is signed and notarized. The Windows one is not signed, so Windows may warn you before it opens.</p>
+      <p class="small" ><span id="version">This is version 0.2.0.</span> The Mac version is signed and notarized. The Windows one is not signed, so Windows may warn you before it opens.</p>
     </div>
     <dl class="need">
       <div><dt>The first start takes a few minutes</dt><dd>The app downloads its own copy of Python and some libraries. It needs the internet for that.</dd></div>

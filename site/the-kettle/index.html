@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="Panelwright">
+<meta name="description" content="Keep the light. Mind the tea.">
+<title>The Kettle</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #1b1815; color: #f4eee4; font: 16px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+figure { margin: 0 auto 16px; max-width: 900px; }
+img { display: block; width: 100%; height: auto; }
+nav { display: none; }
+/* Without the script below, the pages are simply one under another. */
+.flick { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+.flick main { flex: 1; min-height: 0; overflow: auto; display: flex; outline: 0; }
+.flick figure { display: none; margin: auto; max-width: none; }
+.flick figure.on { display: block; }
+.flick main:not(.big) figure.on { width: 100%; height: 100%; }
+.flick main:not(.big) img { height: 100%; object-fit: contain; }
+.flick main.big figure { width: clamp(760px, 100vw, 1000px); flex: none; }
+.flick nav { display: flex; gap: 8px; justify-content: center; align-items: center; padding: 8px; }
+button { font: inherit; color: inherit; background: #37312a; border: 1px solid #5a5147; border-radius: 8px; min-height: 44px; padding: 0 18px; cursor: pointer; }
+button:hover:not(:disabled, [aria-pressed=true]) { background: #4a4238; }
+button[aria-pressed=true] { background: #ffc919; border-color: #ffc919; color: #1b1815; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 3px solid #ffc919; outline-offset: 2px; }
+#at { min-width: 74px; text-align: center; }
+</style>
+</head>
+<body>
+<main tabindex="-1">
+<figure><img src="pages/cover.jpg?v=cbf59461c8" width="1410" height="2000" loading="lazy" alt="Cover. The Kettle. Keep the light. Mind the tea. An example made with Panelwright."></figure>
+<figure><img src="pages/page-01.jpg?v=a19a2d5a1a" width="1410" height="2000" loading="lazy" alt="Page 1. Forty miles out, the keeper had two duties. The other was the kettle."></figure>
+<figure><img src="pages/page-02.jpg?v=61dcd1f751" width="1410" height="2000" loading="lazy" alt="Page 2. Keeper: Ten minutes. Then the lamp, then the log. It kept better time than the clock did."></figure>
+<figure><img src="pages/page-03.jpg?v=3bed8c8350" width="1410" height="2000" loading="lazy" alt="Page 3. A hundred and nine steps. Keeper: The kettle."></figure>
+<figure><img src="pages/page-04.jpg?v=f79731a7f0" width="1410" height="2000" loading="lazy" alt="Page 4. Keeper: Still whistling. There were always two cups. Lamp lit. Wind south. Tea at nine."></figure>
+<figure><img src="pages/back.jpg?v=c8f54cb2dd" width="1410" height="2000" loading="lazy" alt="Back page. A keeper, a lamp, and a kettle that will not wait. Lettering fonts: Bangers, by the Bangers Project Authors, Comic Neue, by the Comic Neue Project Authors, and Patrick Hand, by Patrick Wagesreiter. The pictures were made with an AI image model (flux-2-klein-4b). The lettering and the page layouts were not made by the image model. An AI language model wrote the story and the scenes, and chose most of the pictures."></figure>
+</main>
+<nav aria-label="Pages"><button id="back">Back</button><span id="at" role="status"></span><button id="next">Next</button><button id="big" aria-pressed="false">Bigger</button></nav>
+<script>
+'use strict';
+const main = document.querySelector('main'), pages = [...document.querySelectorAll('figure')], $ = id => document.getElementById(id);
+let now = 0, from = null;
+function show(n) {
+  now = Math.max(0, Math.min(n, pages.length - 1));
+  pages.forEach((p, i) => p.classList.toggle('on', i === now));
+  $('at').textContent = `${now + 1} of ${pages.length}`;
+  $('back').disabled = !now; $('next').disabled = now === pages.length - 1;
+  main.scrollTo(0, 0);
+  if (pages[now + 1]) new Image().src = pages[now + 1].firstChild.src;  // so that it is there when wanted
+  try { history.replaceState(null, '', `#${now + 1}`); } catch { /* not allowed where this is shown */ }
+}
+const linked = () => (parseInt(location.hash.slice(1), 10) || 1) - 1;
+$('back').onclick = () => show(now - 1);
+$('next').onclick = () => show(now + 1);
+$('big').onclick = () => { $('big').setAttribute('aria-pressed', main.classList.toggle('big')); main.scrollTo(0, 0); };
+main.onclick = e => { if (!main.classList.contains('big')) show(now + (e.clientX < innerWidth / 3 ? -1 : 1)); };
+addEventListener('hashchange', () => show(linked()));
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const to = { ArrowLeft: now - 1, PageUp: now - 1, ArrowRight: now + 1, PageDown: now + 1, Home: 0, End: pages.length - 1 }[e.key];
+  if (to != null) { e.preventDefault(); show(to); }
+});
+// A swipe with one finger, while the page is not bigger than the screen and has not been pinched.
+main.addEventListener('touchstart', e => { from = e.touches.length === 1 && !main.classList.contains('big') && (window.visualViewport?.scale || 1) < 1.05 ? e.touches[0] : null; }, { passive: true });
+main.addEventListener('touchend', e => {
+  if (!from) return;
+  const x = e.changedTouches[0].clientX - from.clientX, y = e.changedTouches[0].clientY - from.clientY;
+  from = null;
+  if (Math.abs(x) > 40 && Math.abs(x) > Math.abs(y) * 1.5) show(now + (x < 0 ? 1 : -1));
+});
+document.body.className = 'flick';
+show(linked());
+</script>
+</body>
+</html>
