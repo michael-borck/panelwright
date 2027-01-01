@@ -111,10 +111,12 @@ def place(handle):
 
 def drag(page, handle, across, down):
     page.wait_for_load_state("networkidle")
+    page.wait_for_function("() => !busy.size && !waiting")  # or what is dragged is about to move
     left, top, wide, high = place(handle)
     x, y = left + wide / 2, top + high / 2
     page.mouse.move(x, y)
     page.mouse.down()
+    page.evaluate("draw()")  # as when a picture arrives just then
     page.mouse.move(x + across / 2, y + down / 2)
     page.mouse.move(x + across, y + down)
     page.mouse.up()
@@ -283,6 +285,7 @@ def test_a_sound_effect_is_added_tilted_and_made_bigger(visit, rooms):
     page.route("**/api/state*", slowly)
     button(page, "Save words").click()
     until(lambda: sounds()[0]["text"] == "Crash!")
+    page.evaluate("draw()")  # as when a picture arrives in between
     button(page, "Tilt right").click()
     until(lambda: sounds()[0].get("tilt") == 4)
     page.unroute("**/api/state*")

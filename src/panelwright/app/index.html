@@ -130,7 +130,7 @@ const drafts = {}, picked = {}, offers = {}, busy = new Set();
 let answer = null, found = [];  // from the AI helper: its last answer, and the models it offers
 let adding = null;  // 'captions', 'balloons' or 'effects', while the person chooses where a new one goes
 let held = null, moves = [];  // the words picked on the page, and what can be undone there
-let moving = false, ghost = null, behind = false;  // while something is dragged
+let pressed = false, moving = false, ghost = null, behind = false;  // while something is dragged
 let home = null, where = null;  // the start screen's facts, and 'home' or 'settings' while one is shown
 let comicId = null;  // the comic this page shows. The server refuses changes meant for another
 let savers = {};  // how to save each box now on the screen
@@ -176,10 +176,10 @@ async function act(name, work) {
   if (busy.has(name)) return false;
   busy.add(name); draw();
   try { await work(); return true; } catch (e) { toast(e.message); return false; }
-  finally { busy.delete(name); await refresh(); }
+  finally { await refresh(() => busy.delete(name)); }  // not before, or what is pressed next starts from the old state
 }
 
-async function refresh() {
+async function refresh(settled) {
   try {
     // The queue first. A picture that arrived between the two would otherwise look finished here and
     // be missing from the state, and nothing would ask again.
@@ -191,6 +191,7 @@ async function refresh() {
     if (where) home = await call('GET', '/api/home');
     if (state.issue) ui.issue = state.issue.name;
   } catch (e) { toast(e.message === 'Failed to fetch' ? 'Panelwright has stopped. Start it again with `panelwright serve`.' : e.message); }
+  settled?.();
   draw();
   poll();
 }
@@ -246,7 +247,7 @@ const fetchState = () => call('GET', '/api/state' + (ui.issue ? `?issue=${encode
 function draw() {
   if (!state) return;
   entitle();
-  if (moving) { behind = true; return; }  // drawing again would drop what is being dragged
+  if (pressed || moving) { behind = true; return; }  // drawing again would drop what is being dragged
   savers = {};
   for (const p of panelsOf(state.issue)) { const key = panelKey(p); if (key in drafts) savers[key] = () => savePanel(p.id); }
   try { sessionStorage.ui = JSON.stringify(ui); } catch { /* private window */ }
@@ -361,15 +362,15 @@ function dragged(handle, { show, drop, click }) {
   let from = null, by = [0, 0], timer;
   const size = () => { const r = handle.parentElement.getBoundingClientRect(); return [r.width, r.height]; };
   const finish = () => {
-    clearTimeout(timer); moving = false; from = null;
+    clearTimeout(timer); pressed = moving = false; from = null;
     const far = by; by = [0, 0];
     if (far[0] || far[1]) { ghost = handle; handle.style.pointerEvents = 'none'; behind = false; drop(far); } else if (behind) { behind = false; draw(); }
   };
-  const cancel = () => { clearTimeout(timer); moving = false; from = null; by = [0, 0]; behind = false; draw(); };
+  const cancel = () => { clearTimeout(timer); pressed = moving = false; from = null; by = [0, 0]; behind = false; draw(); };
   handle.addEventListener('pointerdown', e => {
     if (e.button || busy.has('drag') || from) return;
     clearTimeout(timer);
-    from = [e.clientX, e.clientY]; handle.setPointerCapture(e.pointerId);
+    pressed = true; from = [e.clientX, e.clientY]; handle.setPointerCapture(e.pointerId);
   });
   handle.addEventListener('pointermove', e => {
     if (!from) return;
@@ -378,7 +379,7 @@ function dragged(handle, { show, drop, click }) {
     moving = true; handle.classList.add('moving');
     by = show([d[0] / w, d[1] / h_]);
   });
-  handle.addEventListener('pointerup', () => { if (!from) return; if (moving) finish(); else { from = null; click?.(); } });
+  handle.addEventListener('pointerup', () => { if (!from) return; if (moving) return finish(); const late = behind; pressed = behind = false; from = null; if (click) click(); else if (late) draw(); });
   handle.addEventListener('pointercancel', () => { if (from) cancel(); });
   handle.addEventListener('keydown', e => {
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
