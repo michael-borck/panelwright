@@ -222,6 +222,24 @@ def test_pictures_and_a_second_state(visit, rooms, limn):  # noqa: F811
     ]
 
 
+def test_many_candidates_do_not_cover_each_other(visit, rooms, limn):  # noqa: F811
+    page = visit(rooms)
+    page.set_viewport_size({"width": 1400, "height": 300})  # too low for three rows of them
+    tab(page, "Cast")
+    button(page, "shelf").click()
+    button(page, "Make pictures").click()
+    expect(button(page, "Candidate 4")).to_be_visible()
+    button(page, "Make more").click()
+    expect(button(page, "Candidate 8")).to_be_visible()
+    boxes = page.locator(".thumbs button").evaluate_all(
+        "all => all.map(e => e.getBoundingClientRect()).map(r => [r.left, r.top, r.bottom])"
+    )
+    column = [b for b in boxes if b[0] == boxes[0][0]]
+    assert len(column) > 2
+    for above, below in zip(column, column[1:], strict=False):
+        assert below[1] >= above[2]
+
+
 def test_a_picture_that_comes_as_the_page_looks_is_shown(visit, rooms, limn, monkeypatch):  # noqa: F811
     """The page asks for the queue and for the comic. The pictures come while it asks for the first
     of the two, or, if that is the comic, just after it."""
