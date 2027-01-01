@@ -216,13 +216,13 @@ footer { border-top: 2px solid #ffffff38; margin-top: 52px; padding-top: 22px; d
     <div>
       <h2>Download Panelwright</h2>
       <div class="files" id="files">
-        <a href="https://github.com/michael-borck/panelwright/releases/latest" data-end="_aarch64.dmg"><strong>Mac, Apple silicon</strong><span>.dmg</span></a>
-        <a href="https://github.com/michael-borck/panelwright/releases/latest" data-end="_x64.dmg"><strong>Mac, Intel</strong><span>.dmg</span></a>
-        <a href="https://github.com/michael-borck/panelwright/releases/latest" data-end="_x64-setup.exe"><strong>Windows</strong><span>.exe</span></a>
-        <a href="https://github.com/michael-borck/panelwright/releases/latest" data-end=".AppImage"><strong>Linux</strong><span>.AppImage</span></a>
-        <a href="https://github.com/michael-borck/panelwright/releases/latest" data-end=".deb"><strong>Debian or Ubuntu</strong><span>.deb</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.1.0/Panelwright_0.1.0_aarch64.dmg" data-end="_aarch64.dmg"><strong>Mac, Apple silicon</strong><span>.dmg, 52 MB</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.1.0/Panelwright_0.1.0_x64.dmg" data-end="_x64.dmg"><strong>Mac, Intel</strong><span>.dmg, 56 MB</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.1.0/Panelwright_0.1.0_x64-setup.exe" data-end="_x64-setup.exe"><strong>Windows</strong><span>.exe, 47 MB</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.1.0/Panelwright_0.1.0_amd64.AppImage" data-end="_amd64.AppImage"><strong>Linux</strong><span>.AppImage, 132 MB</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/download/v0.1.0/Panelwright_0.1.0_amd64.deb" data-end="_amd64.deb"><strong>Debian or Ubuntu</strong><span>.deb, 56 MB</span></a>
       </div>
-      <p class="small" id="version">The Mac version is signed and notarized. The Windows one is not signed, so Windows may warn you before it opens.</p>
+      <p class="small" ><span id="version">This is version 0.1.0.</span> The Mac version is signed and notarized. The Windows one is not signed, so Windows may warn you before it opens.</p>
     </div>
     <dl class="need">
       <div><dt>The first start takes a few minutes</dt><dd>The app downloads its own copy of Python and some libraries. It needs the internet for that.</dd></div>
@@ -305,18 +305,18 @@ footer { border-top: 2px solid #ffffff38; margin-top: 52px; padding-top: 22px; d
   document.fonts?.ready.then(write);
   write();
 
-  // Point each download at its file in the newest release. Without an answer, the links still
-  // open the page that has them all.
+  // The links above are files of one release. Change them to the newest one, if it has them all.
   fetch('https://api.github.com/repos/michael-borck/panelwright/releases/latest')
     .then(r => r.ok ? r.json() : Promise.reject(r.status))
     .then(release => {
-      for (const a of document.querySelectorAll('#files a')) {
-        const file = release.assets.find(f => f.name.endsWith(a.dataset.end));
-        if (!file) continue;
-        a.href = file.browser_download_url;
-        a.lastElementChild.textContent = `${a.lastElementChild.textContent}, ${Math.round(file.size / 1e6)} MB`;
-      }
-      $('version').prepend(`This is version ${release.tag_name.replace(/^v/, '')}. `);
+      const links = [...document.querySelectorAll('#files a')];
+      const files = links.map(a => release.assets.find(f => f.name.endsWith(a.dataset.end)));
+      if (!files.every(Boolean)) return;
+      links.forEach((a, i) => {
+        a.href = files[i].browser_download_url;
+        a.lastElementChild.textContent = `.${files[i].name.split('.').pop()}, ${Math.round(files[i].size / 1e6)} MB`;
+      });
+      $('version').textContent = `This is version ${release.tag_name.replace(/^v/, '')}.`;
     })
     .catch(() => {});
 }
