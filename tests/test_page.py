@@ -274,10 +274,18 @@ def test_a_sound_effect_is_added_tilted_and_made_bigger(visit, rooms):
     until(sounds)
     words = page.get_by_label("Sound effect", exact=True)
     words.fill("Crash!")
+
+    def slowly(route):
+        time.sleep(0.5)
+        route.continue_()
+
+    # Pressed at once, before the page has heard of the new words, the next button has to wait.
+    page.route("**/api/state*", slowly)
     button(page, "Save words").click()
     until(lambda: sounds()[0]["text"] == "Crash!")
     button(page, "Tilt right").click()
     until(lambda: sounds()[0].get("tilt") == 4)
+    page.unroute("**/api/state*")
     grip = page.get_by_role("button", name="Size. Left and right arrow keys change it")
     drag(page, grip, 60, 0)
     until(lambda: sounds()[0].get("size", 0) > 32)

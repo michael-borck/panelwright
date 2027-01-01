@@ -453,7 +453,7 @@ function edgeHandle(page, e) {
 /** What can be done with the words picked on the page, or how to begin. */
 function onPage(page) {
   if (page.matter) return h('p', { class: 'muted' }, 'Its words are under ', h('button', { class: 'link', onclick: () => { Object.assign(ui, { tab: 'Story', part: 'cover' }); draw(); } }, 'Cover and back'), ' on the Story tab. Click the page for its picture.');
-  const w = heldOn(page), last = moves.at(-1), [x, y, wide, high] = w?.rect || [], still = busy.has('drag');
+  const w = heldOn(page), last = moves.at(-1), [x, y, wide, high] = w?.rect || [], says = w && `says-${held}-${w.text}`, still = busy.has('drag') || busy.has(says);
   const back = last?.version === state.issue.version && h('button', { class: 'small', disabled: still, onclick: async () => {
     if (await act('drag', () => call('POST', '/api/script', { issue: state.issue.name, text: last.undo, version: last.version }))) { moves.pop(); draw(); }
   } }, 'Undo the last change');
@@ -462,7 +462,7 @@ function onPage(page) {
   const effect = w?.list === 'effects', much = effect ? 4 : 1;
   const step = n => ({ value: Math.round(Math.max(1, w.size + n * much) * 2) / 2 });
   return h('div', { class: 'stack', style: { gap: '8px' } },
-    w ? field(`says-${held}-${w.text}`, w.text, { label: NAMES[w.list], rows: 2, name: 'Save words', save: text => {
+    w ? field(says, w.text, { label: NAMES[w.list], rows: 2, name: 'Save words', save: text => {
         if (!settled(w.holder)) throw new Error('Not saved yet.');
         return send('/api/place', { ...spotOf(w), what: 'text', text });
       } })
