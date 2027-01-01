@@ -15,8 +15,19 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfgen.canvas import Canvas
 
 from .checks import ComicError
+from .finish import DOTS, finished
 from .layout import Placed, Rect, lay_out
-from .lettering import MM, ROUNDNESS, Box, set_words, text_width, use_font, wrap
+from .lettering import (
+    LEAST_OUTLINE,
+    MM,
+    OUTLINE,
+    ROUNDNESS,
+    Box,
+    set_words,
+    text_width,
+    use_font,
+    wrap,
+)
 from .matter import LEADING, PAD, Block, set_matter
 from .model import Matter, Page
 from .project import Style, builtin_font
@@ -25,7 +36,7 @@ from .trim import trimmed
 rl_config.useA85 = 0  # keep pictures as plain bytes: a quarter smaller
 PLACEHOLDER, PLACEHOLDER_INK = "#e4e4e4", "#777777"
 LEAST_DOTS = 140  # an inch. Fewer look soft in print
-OUTLINE = 0.3  # mm, round captions and balloons
+EDGE = 0.3  # mm, the line round captions and balloons
 TAIL = 14.0  # mm, the longest a balloon's tail gets: it points at a far speaker, not all the way
 
 
@@ -82,7 +93,16 @@ def _crop(path: Path, rect: Rect, focus: tuple[float, float], style: Style):
     top = max(0, min(focus[1] * flat.height - h / 2, flat.height - h))
     used = min(scale, style.dpi / 25.4)  # never enlarged here: that adds bytes and no detail
     size = (max(1, round(rect.w * used)), max(1, round(rect.h * used)))
-    flat = flat.resize(size, Image.Resampling.LANCZOS, box=(left, top, left + w, top + h))
+    box = (left, top, left + w, top + h)
+    if style.print_look == "none":
+        flat = flat.resize(size, Image.Resampling.LANCZOS, box=box)
+    else:
+        # Even from a small picture, as its dots have to be as sharp as those in the next panel.
+        full, least = (
+            (round(rect.w * d / 25.4), round(rect.h * d / 25.4)) for d in (DOTS, style.dpi)
+        )
+        flat = flat.resize(full, Image.Resampling.LANCZOS, box=box)
+        flat = finished(flat, style.print_look, min(full, least))
     data = io.BytesIO()
     flat.save(data, "JPEG", quality=93, subsampling=0)
     data.seek(0)
@@ -139,7 +159,7 @@ class Pen:
         for line in lines:
             if outline:
                 # Under the letters, so that it only shows outside them.
-                self.pen(outline, max(size * 0.2, 2.4) / MM)
+                self.pen(outline, max(size * OUTLINE, LEAST_OUTLINE) / MM)
                 self.c.setLineJoin(1)
                 self.c.drawCentredString(*self.xy(centre[0], y), line, mode=1)
             if left is None:
@@ -166,7 +186,7 @@ def draw_page(pen: Pen, page: ComposedPage, style: Style) -> None:
         if style.border and not page.matter:
             pen.pen(style.ink, style.border)
             pen.rect(item.rect, stroke=True)
-    for box in page.boxes:
+    for box in sorted(page.boxes, key=lambda b: b.words.kind != "effect"):  # those go behind
         _draw_box(pen, box, style)
     for block in page.blocks:
         _draw_block(pen, block)
@@ -241,8 +261,17 @@ def _placeholder(pen: Pen, item: Placed, boxes: list[Box]) -> None:
 def _draw_box(pen: Pen, box: Box, style: Style) -> None:
     r, look = box.rect, box.look
     centre = r.at(0.5, 0.5)
+    if box.words.kind == "effect":
+        x, y = pen.xy(*centre)
+        pen.c.saveState()
+        pen.c.translate(x, y)
+        pen.c.rotate(box.words.tilt)
+        pen.c.translate(-x, -y)
+        pen.text(box.lines, centre, box.font, box.size, look.colour, 1, outline=look.fill)
+        pen.c.restoreState()
+        return
     if box.words.kind == "caption":
-        pen.pen(style.ink, OUTLINE)
+        pen.pen(style.ink, EDGE)
         pen.rect(r, fill=look.fill, stroke=True)
         left = r.x + box.size / MM * 0.55
         pen.text(box.lines, centre, box.font, box.size, look.colour, 1.15, left=left)
@@ -250,13 +279,13 @@ def _draw_box(pen: Pen, box: Box, style: Style) -> None:
     shapes = _balloon_shapes(box)
     # Every outline first and every fill after, so that overlapping shapes join into one.
     # The fill hides the inner half of each line, hence the double width.
-    pen.pen(style.ink, OUTLINE * 2, (1.2, 0.8) if box.words.kind == "whisper" else ())
+    pen.pen(style.ink, EDGE * 2, (1.2, 0.8) if box.words.kind == "whisper" else ())
     pen.c.setLineJoin(1)
     for shape in shapes:
         pen.polygon(shape, None)
     for shape in shapes:
         pen.polygon(shape, look.fill)
-    pen.pen(style.ink, OUTLINE)
+    pen.pen(style.ink, EDGE)
     pen.text(box.lines, centre, box.font, box.size, look.colour, 1.15)
 
 

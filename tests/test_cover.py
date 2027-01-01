@@ -149,6 +149,7 @@ def test_the_app_shows_and_changes_the_covers(kettle, app):  # noqa: F811
         "things": [],
         "captions": [],
         "balloons": [],
+        "effects": [],
     }
     assert kettle.post("/api/panel", **new).status_code == 200
     assert kettle.look()["pages"][0]["panels"][0]["scene"] == "a gull"

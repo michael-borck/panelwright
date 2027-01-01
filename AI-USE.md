@@ -19,7 +19,7 @@ The lettering fonts are Bangers, by the Bangers Project Authors, Comic Neue, by 
 
 ## How the work is checked
 
-Automated tests cover the script checks, the layout, the lettering, the PDFs, the record kept for each picture, the app's server, and the main steps on the app's page, in a real browser. They use stand-ins for the image model and the language model. The story split has been tried once with a real language model, on a small one running locally. No booklet has been printed on paper yet. Mistakes may remain. If you find one, please [open an issue](https://github.com/michael-borck/panelwright/issues) or send a pull request.
+Automated tests cover the script checks, the layout, the lettering, the PDFs, the web page, the CBZ file, the record kept for each picture, the app's server, and the main steps on the app's page, in a real browser. They use stand-ins for the image model and the language model. The story split has been tried once with a real language model, on a small one running locally. No booklet has been printed on paper yet. Mistakes may remain. If you find one, please [open an issue](https://github.com/michael-borck/panelwright/issues) or send a pull request.
 
 ## Comics made with Panelwright
 

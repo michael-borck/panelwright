@@ -73,7 +73,7 @@ def script_advice(script: Script, project: Project) -> list[str]:
             if page.number == BACK and not panel.scene:
                 continue  # a back page may have words alone
             advice += [f"{panel.id}: {a}" for a in scene_advice(panel)]
-            spoken = sum(len(w.text.split()) for w in panel.words)
+            spoken = sum(len(w.text.split()) for w in panel.words if w.kind != "effect")
             if spoken > WORDY:
                 advice.append(f"{panel.id}: {spoken} words to read. Could some go?")
             if panel.id == panel.position and not panel.picture and not page.matter:

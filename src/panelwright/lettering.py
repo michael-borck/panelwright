@@ -23,6 +23,8 @@ MM = 72 / 25.4  # points in a millimetre
 LEADING = 1.15
 GAP = 1.2  # mm left between boxes, and between a box and the panel's edge
 ROUNDNESS = 2.6  # of a balloon: 2 is an ellipse, more is squarer
+OUTLINE = 0.2  # of the letters' size: the line round those with no box, half of it outside them
+LEAST_OUTLINE = 2.4  # points
 SHAPE = 1.7  # how much wider than tall a balloon would like to be
 
 
@@ -31,7 +33,7 @@ class Box:
     """Words with their size and place decided."""
 
     words: Words
-    rect: Rect
+    rect: Rect  # round a sound effect, the letters once they are tilted
     lines: list[str]
     font: str
     size: float
@@ -91,6 +93,17 @@ def _measure(words: Words, look: Lettering, font: str, size: float, room: Rect):
     text = words.text.upper() if look.caps else words.text
     most = room.w * (words.width or (1.0 if words.kind == "caption" else 0.7))
     em, leading = size / MM, size * LEADING / MM
+    if words.kind == "effect":
+        # As few lines as fit. The box is the one round the letters once they are tilted.
+        pad = max(size * OUTLINE, LEAST_OUTLINE) / 2 / MM
+        up, along = abs(math.sin(math.radians(words.tilt))), math.cos(math.radians(words.tilt))
+        for share in range(100, 19, -5):
+            lines = wrap(text, font, size, room.w * share / 100)
+            w, h = _widest(lines, font, size) + 2 * pad, len(lines) * em + 2 * pad
+            wide, high = w * along + h * up, w * up + h * along
+            if wide <= room.w and high <= room.h:
+                return wide, high, lines
+        return None
     if words.kind == "caption":
         pad = em * 0.55
         lines = wrap(text, font, size, most - 2 * pad)
@@ -114,10 +127,12 @@ def _measure(words: Words, look: Lettering, font: str, size: float, room: Rect):
     return best and best[1:]
 
 
-def _place(words: Words, w: float, h: float, room: Rect, taken: list[Rect]) -> Rect:
+def _place(words: Words, w: float, h: float, room: Rect, taken: list[Rect], page: Rect) -> Rect:
     """The box at its anchor, moved down (or up, from the bottom) past any boxes in its way."""
     if not isinstance(words.at, str):
         x, y = room.at(*words.at)
+        if words.kind == "effect":
+            room = page  # it may be put across a panel's edge
         return Rect(
             _clamp(x - w / 2, room.x, room.right - w),
             _clamp(y - h / 2, room.y, room.bottom - h),
@@ -144,16 +159,21 @@ def set_words(placed: list[Placed], style: Style) -> tuple[list[Box], list[str]]
     """Every box on a page, and a warning for each that could not be set well."""
     boxes: list[Box] = []
     warnings: list[str] = []
+    page = Rect(0, 0, *style.size)
     for item in placed:
         name = item.panel.id or "a group of panels"
         room = item.rect.inset(GAP)
         # Fixed places first, then from the top down, then from the bottom up, so that
         # several boxes at one anchor still read in the order they were written.
-        fixed = [w for w in item.panel.words if not isinstance(w.at, str)]
-        named = [w for w in item.panel.words if isinstance(w.at, str)]
+        said = [w for w in item.panel.words if w.kind != "effect"]
+        fixed = [w for w in said if not isinstance(w.at, str)]
+        named = [w for w in said if isinstance(w.at, str)]
         falling = [w for w in named if ANCHORS[w.at][1] < 1]
         rising = [w for w in reversed(named) if ANCHORS[w.at][1] == 1]
-        for words in fixed + falling + rising:
+        # Sound effects last, so that they never move the words people read.
+        effects = [w for w in item.panel.words if w.kind == "effect"]
+        effects.sort(key=lambda w: isinstance(w.at, str))
+        for words in fixed + falling + rising + effects:
             short = words.text if len(words.text) < 30 else words.text[:27] + "..."
             look = style.lettering.get(words.style)
             if look is None:
@@ -177,9 +197,15 @@ def set_words(placed: list[Placed], style: Style) -> tuple[list[Box], list[str]]
                 warnings.append(f"{name}: no room for {short!r}, so it was left out")
                 continue
             w, h, lines = fit
-            rect = _place(words, w, h, room, [b.rect for b in boxes])
-            if any(rect.overlaps(b.rect) for b in boxes):
-                warnings.append(f"{name}: {short!r} covers other words")
+            # A sound effect is drawn behind the words people read, so those need not avoid it.
+            effect = words.kind == "effect"
+            taken = [b.rect for b in boxes if effect or b.words.kind != "effect"]
+            rect = _place(words, w, h, room, taken, page)
+            if any(rect.overlaps(t) for t in taken):
+                if not effect:
+                    warnings.append(f"{name}: {short!r} covers other words")
+                elif isinstance(words.at, str):  # or else the person put it there
+                    warnings.append(f"{name}: {short!r} is partly behind other words")
             if size < wanted:
                 warnings.append(f"{name}: {short!r} was made smaller to fit, {size:g} pt")
             box = Box(words, rect, lines, font, size, look)

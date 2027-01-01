@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import io
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import pypdfium2
+from PIL import Image
 from reportlab.pdfgen.canvas import Canvas
 
 from .checks import ComicError
@@ -44,20 +45,24 @@ def write_reading_pdf(target, pages: list[ComposedPage | None], style: Style, ti
     canvas.save()
 
 
-def write_page_pngs(folder: Path, pages: list[ComposedPage], style: Style) -> list[Path]:
+def page_images(pages: list[ComposedPage], style: Style, dpi: float) -> Iterator[Image.Image]:
     data = io.BytesIO()
     write_reading_pdf(data, pages, style, "")
-    folder.mkdir(parents=True, exist_ok=True)
-    paths = []
     pdf = pypdfium2.PdfDocument(data.getvalue())
     try:
-        for page, drawn in zip(pages, pdf, strict=True):
-            path = folder / f"{page.name}.png"
-            image = drawn.render(scale=style.dpi / 72).to_pil().convert("RGB")
-            image.save(path, dpi=(style.dpi, style.dpi))
-            paths.append(path)
+        for drawn in pdf:
+            yield drawn.render(scale=dpi / 72).to_pil().convert("RGB")
     finally:
         pdf.close()
+
+
+def write_page_pngs(folder: Path, pages: list[ComposedPage], style: Style) -> list[Path]:
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for page, image in zip(pages, page_images(pages, style, style.dpi), strict=True):
+        path = folder / f"{page.name}.png"
+        image.save(path, dpi=(style.dpi, style.dpi))
+        paths.append(path)
     return paths
 
 

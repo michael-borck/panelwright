@@ -266,6 +266,61 @@ def test_a_picture_that_comes_as_the_page_looks_is_shown(visit, rooms, limn, mon
     expect(button(page, "Candidate 4")).to_be_visible()
 
 
+def test_a_sound_effect_is_added_tilted_and_made_bigger(visit, rooms):
+    page = visit(rooms)
+    sounds = lambda: script(rooms)["pages"][0]["panels"][1].get("effects")  # noqa: E731
+    button(page, "+ Sound effect").click()
+    page.get_by_role("button", name="Panel two").click()
+    until(sounds)
+    words = page.get_by_label("Sound effect", exact=True)
+    words.fill("Crash!")
+    button(page, "Save words").click()
+    until(lambda: sounds()[0]["text"] == "Crash!")
+    button(page, "Tilt right").click()
+    until(lambda: sounds()[0].get("tilt") == 4)
+    grip = page.get_by_role("button", name="Size. Left and right arrow keys change it")
+    drag(page, grip, 60, 0)
+    until(lambda: sounds()[0].get("size", 0) > 32)
+    expect(page.get_by_role("button", name="Sound effect: Crash!")).to_be_visible()
+
+
+def test_a_print_look_is_chosen(visit, rooms):
+    page = visit(rooms)
+    tab(page, "Look")
+    page.get_by_role("radio", name="Printed dots").click()
+    until(lambda: "print_look: " in (rooms / "style.yml").read_text())
+    expect(page.get_by_role("radio", name="Printed dots")).to_be_checked()
+    page.get_by_role("radio", name="As they are").click()
+    until(lambda: "print_look: " not in (rooms / "style.yml").read_text())
+
+
+def test_the_web_page_is_made_and_flicked_through(visit, rooms):
+    path = rooms / "issues/one/script.yml"
+    path.write_text(SCRIPT + "  - {layout: splash, panels: [{name: three, scene: a sea}]}\n")
+    page = visit(rooms)
+    tab(page, "Book")
+    button(page, "Make a web page").click()
+    with page.expect_popup() as opened:
+        page.get_by_role("link", name="Open the web page").click()
+    reader = opened.value
+    first = reader.get_by_role("img", name="Page 1. It was late.")
+    expect(first).to_be_visible()
+    assert first.evaluate("async i => { await i.decode(); return i.naturalHeight }") == 2000
+    expect(button(reader, "Back")).to_be_disabled()
+    reader.keyboard.press("ArrowRight")
+    expect(reader.get_by_role("status")).to_have_text("2 of 2")
+    expect(reader.get_by_role("img", name="Page 2")).to_be_visible()
+    expect(first).to_be_hidden()
+    reader.get_by_role("img", name="Page 2").click(position={"x": 20, "y": 200})
+    expect(first).to_be_visible()
+    # It came out of a folder, so it must not be able to act as the app.
+    assert reader.evaluate("origin") == "null"
+
+    button(page, "Make a CBZ file").click()
+    link = page.get_by_role("link", name="Save the CBZ file")
+    assert page.request.get(link.evaluate("a => a.href")).body().startswith(b"PK")
+
+
 def test_making_the_book(visit, rooms):
     page = visit(rooms)
     tab(page, "Book")

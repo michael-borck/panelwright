@@ -24,6 +24,7 @@ from .printing import load_printing, paper
 from .project import Project, Style, create_project
 from .render import ComposedPage, compose
 from .script import Script, load_script
+from .share import write_cbz, write_web
 from .unfinished import is_unfinished
 
 app = typer.Typer(
@@ -217,8 +218,31 @@ def book(
         typer.echo("  Fold and staple, then trim to the corner marks")
     if made.blanks:
         typer.echo(f"  {made.blanks} blank, because a booklet's pages come in fours")
+    _say_ai(script, folder)
+
+
+def _say_ai(script: Script, folder: Path) -> None:
     if made_by_models(script, folder)[1] and not (script.back and script.back.matter.ai):
         typer.echo("The book does not say that AI made pictures in it. `ai:` under `back:` can")
+
+
+@app.command()
+@explained
+def web(issue: str | None = ISSUE, project: Path | None = PROJECT) -> None:
+    """Make a web page to flick through the comic, in a folder to put on a website."""
+    style, script, folder, pages = _compose(issue, project)
+    made = write_web(folder / "web", script, pages, style)
+    typer.echo(f"Open {made} to read it. To put it online, copy the whole folder {made.parent}")
+    _say_ai(script, folder)
+
+
+@app.command()
+@explained
+def cbz(issue: str | None = ISSUE, project: Path | None = PROJECT) -> None:
+    """Make a CBZ file, for comic reader apps."""
+    style, script, folder, pages = _compose(issue, project)
+    typer.echo(f"Made {write_cbz(folder / 'book' / f'{folder.name}.cbz', script, pages, style)}")
+    _say_ai(script, folder)
 
 
 COUNT = typer.Option(None, "--count", "-c", min=1, max=20, help="How many pictures to make.")

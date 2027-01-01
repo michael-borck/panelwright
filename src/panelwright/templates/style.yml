@@ -16,11 +16,13 @@ min_size: 6
 
 # Fonts: comic-neue, comic-neue-bold, comic-neue-italic, comic-neue-bold-italic,
 # patrick-hand, bangers, or the path of a .ttf file in this folder.
-# Add styles of your own here and use them with `style:` on a caption or balloon.
+# Add styles of your own here and use them with `style:` on any words.
 lettering:
   caption: {font: comic-neue, size: 8, fill: "#fff7d6"}
   balloon: {font: comic-neue, size: 8, fill: "#ffffff"}
   hand: {font: patrick-hand, size: 9, fill: "#fff7d6"}
+  # Sound effects. `fill` is the outline round the letters.
+  effect: {font: bangers, size: 32, fill: "#111111", colour: "#ffd21f", caps: true}
   # On a cover. `fill` is the outline round the letters. `tagline`, which is also the author,
   # and `back`, for the back page, can be set the same way.
   title: {font: bangers, size: 72, fill: "#111111", colour: "#ffffff", caps: true}
@@ -39,5 +41,6 @@ art: ART
 # provider: one of the names under `providers` in ~/.limn.yaml
 candidates: 4        # how many pictures to offer each time
 trim: true           # cut off the white paper some models draw round a picture
+print_look: none     # or grain, or dots: a finish over every picture, as on old printed paper
 # settings:          # passed to limn as they are: steps, cfg_scale, sampler, scheduler,
 #   steps: 30        # loras, ref_mode, ref_weight, timeout

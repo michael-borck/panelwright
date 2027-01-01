@@ -40,7 +40,7 @@ browser = ["playwright>=1.50"]
 [tool.hatch.build.targets.wheel]
 # The example goes inside the package, for the app to make copies of.
 only-include = ["src/panelwright", "example"]
-exclude = ["candidates/", "earlier/", "/example/issues/*/book/", "/example/issues/*/pages/", "._*"]
+exclude = ["candidates/", "earlier/", "/example/issues/*/book/", "/example/issues/*/pages/", "/example/issues/*/web/", "._*"]
 
 [tool.hatch.build.targets.wheel.sources]
 "src/panelwright" = "panelwright"

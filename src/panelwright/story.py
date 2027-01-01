@@ -47,6 +47,7 @@ class PlanPanel(Strict):
     things: list[Member] = []
     captions: list[str] = []
     balloons: list[Balloon] = []
+    effects: list[str] = []  # sounds, drawn large
 
 
 class PlanPage(Strict):
@@ -81,6 +82,7 @@ BREAK = re.compile(r"^(?:-{3,}|\*{3,}|={3,})$")
 TITLE = re.compile(r"^(?:title\s*:|#(?!#))\s*(.+)$", re.IGNORECASE)
 SEEN = re.compile(r"^(?:\[(.+)\]|\((.+)\))$")
 CAPTION = re.compile(r"^caption\s*:\s*(.+)$", re.IGNORECASE)
+SOUND = re.compile(r"^(?:sound|sfx)\s*:\s*(.+)$", re.IGNORECASE)
 # Up to three words, each with a capital, such as "Mrs Pell" or "KEEPER (thinks)"
 SAID = re.compile(
     r"^((?:[A-Z][\w'’.-]*)(?: [A-Z0-9][\w'’.-]*){0,2})\s*(?:\(([^)]*)\))?\s*:\s*(.+)$"
@@ -119,7 +121,8 @@ def split(story: str) -> Plan:
             page.panels.append(panel)
             continue
         seen = SEEN.match(line)
-        another = seen and not headed and not CAPTION.match(seen[1] or seen[2])
+        printed = seen and (CAPTION.match(seen[1] or seen[2]) or SOUND.match(seen[1] or seen[2]))
+        another = seen and not headed and not printed
         if panel and another and panel.scene and _words(panel):
             panel = None  # a second picture, though the empty line before it was left out
         if panel is None:
@@ -138,10 +141,14 @@ def split(story: str) -> Plan:
 def _line(line: str, panel: PlanPanel, headed: bool) -> None:
     if (found := SEEN.match(line)) and (said := CAPTION.match(found[1] or found[2])):
         panel.captions.append(_unquoted(said[1]))  # a common slip, and it would not be printed
+    elif found and (said := SOUND.match(found[1] or found[2])):
+        panel.effects.append(_unquoted(said[1]))
     elif found:
         panel.scene = f"{panel.scene} {found[1] or found[2]}".strip()
     elif found := CAPTION.match(line):
         panel.captions.append(_unquoted(found[1]))
+    elif found := SOUND.match(line):
+        panel.effects.append(_unquoted(found[1]))
     elif found := SAID.match(line):
         who = slug(found[1])
         how = (found[2] or "").lower()
@@ -220,7 +227,7 @@ def drafted_by(issue: Path) -> str | None:
 
 
 def left_out(plan: Plan, story: str) -> list[str]:
-    """The story's sentences that no caption or balloon uses. Many will have become pictures."""
+    """The story's sentences that no caption, balloon or sound uses. Many will have become pictures."""
     rest = "\n".join(_plain(line) for line in story.splitlines())
     rest = "\n".join(
         line
@@ -237,7 +244,7 @@ def left_out(plan: Plan, story: str) -> list[str]:
 
 
 def _words(panel: PlanPanel) -> list[str]:
-    return [*panel.captions, *(b.text for b in panel.balloons)]
+    return [*panel.captions, *(b.text for b in panel.balloons), *panel.effects]
 
 
 def shown(plan: Plan, story: str, source: str) -> dict:
@@ -246,8 +253,9 @@ def shown(plan: Plan, story: str, source: str) -> dict:
     changed = 0
     for page in data["pages"]:
         for panel in page["panels"]:
-            panel["captions"] = [{"text": t} for t in panel["captions"]]
-            for words in (*panel["captions"], *panel["balloons"]):
+            for key in ("captions", "effects"):
+                panel[key] = [{"text": t} for t in panel[key]]
+            for words in (*panel["captions"], *panel["balloons"], *panel["effects"]):
                 words["yours"] = is_theirs(words["text"], story)
                 changed += not words["yours"]
     return {**data, "changed": changed, "left": left_out(plan, story), "source": source}
@@ -278,6 +286,7 @@ def tidy(plan: Plan, project: Project) -> Plan:
     for page in plan.pages:
         for panel in page.panels:
             panel.captions = [t.strip() for t in panel.captions if t.strip()]
+            panel.effects = [t.strip() for t in panel.effects if t.strip()]
             panel.balloons = [b for b in panel.balloons if b.text.strip()]
             for b in panel.balloons:
                 b.text, b.who = _unquoted(b.text), slug(b.who)
@@ -389,6 +398,8 @@ def to_script(plan: Plan) -> str:
                     }
                     for b in p.balloons
                 ]
+            if p.effects:
+                panel["effects"] = [quoted(t) for t in p.effects]
             panels.append(panel)
         pages.append(arrange(panels, page.layout))
     out = io.StringIO()

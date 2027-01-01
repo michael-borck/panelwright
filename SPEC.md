@@ -14,9 +14,9 @@ The app, in the order a person meets it:
 
 1. **Story.** Type a story, paste one or open a file. A language model proposes pages, panels, scenes and words. The person edits them. The words they wrote are kept exactly, and the app shows any that changed.
 2. **Cast.** Describe the characters, and the things that must look the same each time. See candidates, pick one, then make the views from it.
-3. **Pages.** Choose a layout, drag the gutters, move, reshape, rewrite, add and remove captions and balloons and aim their tails, on the real page.
+3. **Pages.** Choose a layout, drag the gutters, move, reshape, rewrite, add and remove captions, balloons and sound effects, and aim tails, on the real page.
 4. **Pictures.** Make candidates for a panel, pick one, or ask for one change to it. Pictures are made in a queue, so the person can carry on.
-5. **Book.** Read it, then save the PDFs.
+5. **Book.** Read it, then save the PDFs, a web page or a CBZ file.
 
 How it is built: `panelwright serve` is a local web page over the same code as the commands, laid out like Cartwright with tabs on the left and the result always in view on the right. It covers all five steps, with AI help on a tab of its own. Captions, balloons, tails and gutters are dragged on the page itself, and each move is written to the script. Dragging a gutter writes a named layout out as `rows`. A start screen lists the comics opened lately, starts new ones and opens others, and a Settings page sets up limn's service in limn's own file. One comic is open at a time, and a change sent from a tab that still shows another is refused.
 
@@ -89,6 +89,8 @@ Each of these was done by a person or a chat assistant, and the app has to do it
         panels/letter.png        a panel with a name uses it in place of its position
         pages/page-01.png        built; can be remade at any time
         book/<issue>.pdf         built, with -booklet, -fronts, -backs and -pages beside it
+        book/<issue>.cbz         built, for comic reader apps
+        web/index.html           built, with pictures of the pages in web/pages/
 
 Adding a second look moves pictures and changes several files. What is about to change is noted in `.unfinished` first, with copies. If the change fails it is undone at once, and if it is cut off it is undone when the app next opens the comic. The commands refuse to work on the comic until then.
 
@@ -127,7 +129,7 @@ A panel can also use a picture that already exists, such as a screenshot or a ma
 
 ## Words
 
-Captions and balloons belong to a panel. A panel that holds rows can have them too, and then they go across the whole group.
+Captions, balloons and sound effects belong to a panel. A panel that holds rows can have them too, and then they go across the whole group.
 
 ```yaml
 captions:
@@ -136,6 +138,9 @@ captions:
 balloons:
   - {who: calder, text: "Ten minutes.", tail: [0.4, 0.6]}
   - {who: calder, text: "Or less.", kind: thought, at: [0.7, 0.3]}
+effects:
+  - Clang!
+  - {text: "tap tap", at: [0.2, 0.7], size: 14, tilt: -12}
 ```
 
 | Key | What it means |
@@ -147,6 +152,9 @@ balloons:
 | `kind` | Balloons only: `speech`, `thought`, `whisper` or `shout` |
 | `tail` | Balloons only: where the speaker's mouth is, as `[across, down]`. The tail points there and may stop short. Without it there is no tail |
 | `who` | Balloons only: a note of who speaks. It is not printed |
+| `tilt` | Sound effects only: how many degrees the letters climb, from -90 to 90. 8 if left out |
+
+Sound effects have no box and no `width`. Their look is `effect` under `lettering`, where `fill` is the outline. They are drawn behind captions and balloons and never move them. One placed with `[across, down]` may cross the edge of its panel, but not the edge of the page.
 
 Words that do not fit are made smaller, down to `min_size`, and the tool says so. Words that still do not fit are left out, with a warning.
 
@@ -211,8 +219,10 @@ Choose the size before making pictures. Layouts are shares of the page, so chang
 | `thing` | The same for a thing, such as a kettle or a boat. Its views are side, back and top |
 | `panel` | Builds the prompt from style, character and scene, passes at most three references, makes several candidates, records the pick |
 | `check` | Suggests improvements to a script, such as scenes too short to draw. Plain rules, no model, changes nothing |
-| `page` | Lays out pages with borders, gutters, captions and balloons. Panels with no picture get a labelled placeholder |
+| `page` | Lays out pages with borders, gutters, captions, balloons and sound effects. Panels with no picture get a labelled placeholder |
 | `book` | Makes a reading PDF, and PDFs to print a booklet: both sides of each sheet, the fronts and the backs apart, and single pages with blanks for a booklet program, and full A4 pages to staple on the left. The backs follow the printer test made in the app |
+| `web` | Makes a web page to flick through, in a folder that can go on any website |
+| `cbz` | Makes a CBZ file, for comic reader apps |
 | `regenerate` | Makes a panel again from its saved settings |
 | `serve` | Opens the app on this computer |
 | `styles` | Lists the ready-made art styles and their words |
@@ -223,7 +233,7 @@ Choose the size before making pictures. Layouts are shares of the page, so chang
 
 A comic starts from a ready-made art style, set by `art:` in `style.yml`: `newsprint`, `modern`, `painted`, `pixel` or `photo`. `panelwright styles` lists them with their words. `words:` and `negative:` in the same file replace the ready-made ones, which is how a person makes a style of their own. The app does the same with a box to edit: pick a style, see its words, change them.
 
-Wake Diver's comics use comic art, chosen by Michael on 2026-12-16 over the painted look of the box. An optional print pass (paper grain, halftone dots, shared palette) may help separate pictures look like one book.
+Wake Diver's comics use comic art, chosen by Michael on 2026-12-16 over the painted look of the box. `print_look:` in `style.yml` helps separate pictures look like one book. `grain` is paper grain, `dots` is printed dots of three inks, and both soften the colours the same way. It goes over the pictures as the page is drawn, always at 300 dots an inch, so the dots are one size in every panel. `none`, the usual, leaves the pictures alone.
 
 ## Order of work
 

@@ -119,7 +119,12 @@ def edit(app, position, **new):  # noqa: F811
     now = issue(app)
     p = next(p for page in now["pages"] for p in page["panels"] if p["position"] == position)
     body = {"issue": "one", "version": now["version"], "position": position, "name": p["id"]}
-    body |= {"scene": p["scene"], "captions": p["captions"], "balloons": p["balloons"]}
+    body |= {
+        "scene": p["scene"],
+        "captions": p["captions"],
+        "balloons": p["balloons"],
+        "effects": p["effects"],
+    }
     for kind in ("character", "thing"):
         body[f"{kind}s"] = [c for c in p["cast"] if c["kind"] == kind]
     if p["id"] == p["position"]:

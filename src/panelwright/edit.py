@@ -17,7 +17,7 @@ from ruamel.yaml.error import YAMLError
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
 from .checks import ComicError
-from .model import Panel, Row
+from .model import WORD_LISTS, Panel, Row
 from .presets import apply_preset, arrange, fits
 from .project import LETTERING
 
@@ -264,7 +264,7 @@ def set_panel(path: Path, position: str, new: dict, check: Callable[[Path], obje
         for key in ("characters", "things"):
             before = list(panel.get(key) or [])
             _set_or_drop(panel, key, [_member(c, before) for c in new[key]])
-        for key in ("captions", "balloons"):
+        for key in WORD_LISTS:
             before = list(panel.get(key) or [])
             _set_or_drop(panel, key, [_words(w, before) for w in new[key]])
 
@@ -288,7 +288,7 @@ def _member(new: dict, before: list):
 
 
 def _words(new: dict, before: list):
-    """A caption or balloon. `was` is its place in the list before, so its other keys are kept."""
+    """A caption, balloon or sound effect. `was` is its place in the list before, so its other keys are kept."""
     text = DoubleQuotedScalarString(new["text"])
     was = new.get("was")
     old = before[was] if was is not None and 0 <= was < len(before) else None
@@ -395,7 +395,7 @@ def _lay_out(page: dict, layout: str) -> None:
     for holder in list(_groups(page)):
         # Words across a group of panels go to its first panel, so that none are lost.
         first = next(_leaves(holder, 0, [])).panel
-        for key in ("captions", "balloons"):
+        for key in WORD_LISTS:
             if holder.get(key):
                 first[key] = [*holder[key], *(first.get(key) or [])]
     panels = [s.panel for s in _leaves(page, 0, [])]

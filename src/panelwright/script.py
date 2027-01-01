@@ -17,6 +17,7 @@ ANCHORS = {
 COVER, BACK = 0, -1  # their page numbers, as the story starts at 1
 MATTER = {"cover": COVER, "back": BACK}
 BALLOONS = ("speech", "thought", "whisper", "shout")
+TILT = 8.0  # degrees that a sound effect climbs, unless it says otherwise
 
 
 def load_script(path: Path) -> Script:
@@ -125,8 +126,8 @@ def _rows(data, where: str, problems: Problems) -> list[Row]:
 
 def _panel(data, where: str, problems: Problems) -> Panel:
     known = {
-        "name", "width", "scene", "characters", "things", "captions", "balloons", "picture", "focus", "refs",
-        "rows",
+        "name", "width", "scene", "characters", "things", "captions", "balloons", "effects", "picture", "focus",
+        "refs", "rows",
     }  # fmt: skip
     data = problems.mapping(data, known, where)
     panel = Panel(
@@ -137,6 +138,8 @@ def _panel(data, where: str, problems: Problems) -> Panel:
         panel.words.append(_caption(w, f"{where}, caption {n}", problems))
     for n, w in enumerate(problems.items(data.get("balloons"), f"{where}, balloons"), 1):
         panel.words.append(_balloon(w, f"{where}, balloon {n}", problems))
+    for n, w in enumerate(problems.items(data.get("effects"), f"{where}, effects"), 1):
+        panel.words.append(_effect(w, f"{where}, effect {n}", problems))
     if "rows" in data:
         for key in ("name", "scene", "characters", "things", "picture", "focus", "refs"):
             if key in data:
@@ -207,6 +210,20 @@ def _balloon(data, where: str, problems: Problems) -> Words:
     if "tail" in data:
         words.tail = problems.point(data["tail"], f"{where}, tail")
     words.who = data.get("who")
+    return words
+
+
+def _effect(data, where: str, problems: Problems) -> Words:
+    if isinstance(data, dict) and "text" in data:
+        data = problems.mapping(data, {"text", "style", "at", "size", "tilt"}, where)
+    else:
+        data = {"text": data}
+    words = _words(data, "effect", "effect", "middle", where, problems)
+    tilt = data.get("tilt", TILT)
+    if isinstance(tilt, (int, float)) and not isinstance(tilt, bool) and -90 <= tilt <= 90:
+        words.tilt = float(tilt)
+    else:
+        problems.add(where, f"`tilt` is from -90 to 90 degrees, found {tilt!r}")
     return words
 
 

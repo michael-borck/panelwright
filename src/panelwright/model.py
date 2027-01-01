@@ -5,19 +5,27 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+WORD_LISTS = ("captions", "balloons", "effects")  # as a panel holds them in a script
+
 
 @dataclass
 class Words:
-    """A caption or a balloon."""
+    """A caption, a balloon or a sound effect."""
 
     text: str
-    kind: str  # "caption" or one of BALLOONS
+    kind: str  # "caption", "effect" or one of BALLOONS
     style: str  # a name under `lettering` in style.yml
     at: str | tuple[float, float]  # an anchor, or the middle of the box
     width: float | None = None  # how much of the panel's width to take
     size: float | None = None  # points, in place of its lettering style's
     tail: tuple[float, float] | None = None
     who: str | None = None
+    tilt: float = 0  # degrees that a sound effect climbs
+
+    @property
+    def list(self) -> str:
+        """Which of WORD_LISTS it is written in."""
+        return {"caption": "captions", "effect": "effects"}.get(self.kind, "balloons")
 
 
 @dataclass

@@ -10,7 +10,7 @@ For each page, in order:
 
 - how many panels, and which one is biggest;
 - for each panel, one thing that can be seen;
-- the words: captions, and who says each balloon.
+- the words: captions, who says each balloon, and any sound effects.
 
 Also write down what each character looks like, once, in one place. That becomes `characters/<name>/character.yml`.
 
@@ -27,6 +27,7 @@ The captions are for the reader. The scene is for the image model, which sees th
 | a hole with nothing in it | a round hole, solid black inside | Naming a thing often draws it |
 | as on the title screen | a small black steamer with a red stripe, upright on white sand | It has not seen your title screen |
 | a letter that says "a simple recovery" | a sheet of blank cream paper, with the words in a caption | It cannot spell |
+| a bell with CLANG over it | a bell swinging, with `effects: [Clang!]` | The same. Panelwright draws the letters |
 | the same view as before | the same view of the blue corridor, with `refs: [jelly-1]` | The reference shows it which view |
 
 Leave out what a character always looks like. That comes from their file. Do say what is different in this panel, such as a fresh cut.

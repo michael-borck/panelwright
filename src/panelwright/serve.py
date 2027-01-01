@@ -29,6 +29,7 @@ from .characters import BASE, FOLDERS, Look, add_cast, add_look, load_look
 from .checks import ComicError, read_yaml
 from .direct import handles
 from .edit import replace_file, set_lettering, set_scene, set_values
+from .finish import LOOKS
 from .layout import Placed, lay_out
 from .matter import made_by_models
 from .printing import Printing, load_printing, paper, save_printing, write_test_pdf
@@ -37,7 +38,8 @@ from .queue import Queue
 from .removed import put_back, take_out
 from .render import compose
 from .script import BACK, COVER, load_script
-from .shelf import comic_id
+from .share import write_cbz, write_web
+from .shelf import comic_id, short
 from .story_api import Changed, Story, add_story, layouts, panel_state
 from .story_api import version as _version
 from .unfinished import put_right
@@ -48,6 +50,11 @@ HEADER = "x-panelwright"  # another site cannot add this without being asked fir
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 MOST_UPLOAD = 60 * 1024 * 1024
 PREVIEW_DPI = 130
+POLICY = (
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+    "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+)
+WEB = re.compile(r"issues/[^/]+/web/(?:index\.html|pages/[a-z0-9-]+\.jpg)")  # see `write_web`
 
 
 class Slot(BaseModel):
@@ -163,10 +170,7 @@ def guard(app: FastAPI) -> None:
         if request.method not in ("GET", "HEAD") and HEADER not in request.headers:
             return JSONResponse({"error": "That did not come from the app"}, 403)
         response = await call_next(request)
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
-            "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
-        )
+        response.headers.setdefault("Content-Security-Policy", POLICY)
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
@@ -380,6 +384,8 @@ def create_app(project: Project) -> FastAPI:
             "ref_model": own.get("ref_model") or "",
             "candidates": own.get("candidates", 4),
             "trim": own.get("trim", True),
+            "print_look": own.get("print_look", "none"),
+            "print_looks": list(LOOKS),
             "lettering": letters(own),
             "fonts": sorted(
                 p.relative_to(root).as_posix() for p in (root / fonts.FOLDER).glob("[!.]*.ttf")
@@ -430,14 +436,28 @@ def create_app(project: Project) -> FastAPI:
             return {"models": [], "error": str(e), **told}
 
     @app.get("/file/{path:path}")
-    def file(path: str) -> FileResponse:
-        """A picture, its record or a book. Nothing else, and nothing outside the project."""
+    def file(path: str, request: Request) -> FileResponse:
+        """A picture, its record, a book or its web page. Nothing else, and nothing outside the
+        project."""
         full = (root / path).resolve()
         hidden = any(part.startswith(".") for part in Path(path).parts)
-        wanted = full.suffix in (".png", ".json", ".pdf")
+        web = WEB.fullmatch(path)
+        wanted = web or full.suffix in (".png", ".json", ".pdf", ".cbz")
         if hidden or not wanted or not full.is_relative_to(root) or not full.is_file():
             raise ComicError("there is no such file")
-        return FileResponse(full, headers={"Cache-Control": "private, max-age=86400"})
+        headers = {"Cache-Control": "private, max-age=86400"}
+        if web:
+            # It came in a folder that somebody else may have made, so it cannot act as the app.
+            # It can show its own pictures, and nothing more.
+            headers["Content-Security-Policy"] = (
+                f"default-src 'none'; img-src http://{request.url.netloc}; "
+                "style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                "frame-ancestors 'none'; sandbox allow-scripts"
+            )
+        if full.suffix == ".cbz":
+            kind = "application/vnd.comicbook+zip"
+            return FileResponse(full, media_type=kind, filename=full.name, headers=headers)
+        return FileResponse(full, headers=headers)
 
     @app.get("/sample/{name}.jpg")
     def sample(name: str) -> Response:
@@ -462,7 +482,16 @@ def create_app(project: Project) -> FastAPI:
 
     @app.post("/api/look")
     def set_look(data: dict) -> dict:
-        known = {"art", "words", "negative", "model", "ref_model", "candidates", "trim"}
+        known = {
+            "art",
+            "words",
+            "negative",
+            "model",
+            "ref_model",
+            "candidates",
+            "trim",
+            "print_look",
+        }
         values = {k: v for k, v in data.items() if k in known}
         with story.editing:
             set_values(root / "style.yml", values, load_style)
@@ -673,6 +702,25 @@ def create_app(project: Project) -> FastAPI:
             "blanks": made.blanks,
             "warnings": [w for p in pages for w in p.warnings],
         }
+
+    @app.post("/api/web")
+    def make_web(ask: Issue) -> dict:
+        folder, script, style, pages = whole(ask.issue)
+        with drawing:
+            made = write_web(folder / "web", script, pages, style)
+        return {"url": url(made), "folder": short(made.parent)}
+
+    @app.post("/api/cbz")
+    def make_cbz(ask: Issue) -> dict:
+        folder, script, style, pages = whole(ask.issue)
+        with drawing:
+            made = write_cbz(folder / "book" / f"{folder.name}.cbz", script, pages, style)
+        return {"url": url(made), "folder": short(made.parent)}
+
+    def whole(issue: str) -> tuple:
+        folder = project.issue(issue)
+        style, script = project.style(), load_script(folder / "script.yml")
+        return folder, script, style, [compose(p, style, root, folder) for p in script.book]
 
     add_story(app, story)
     return app

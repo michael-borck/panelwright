@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .arts import ARTS
 from .checks import ComicError, Problems, read_yaml
+from .finish import LOOKS
 
 INCH = 25.4
 # What a comic may set for limn. Server addresses and passwords are left out on purpose: they
@@ -32,12 +33,13 @@ FONTS = {
 }
 _WHITE = {"fill": "#111111", "colour": "#ffffff"}  # letters with a dark outline, to go on a picture
 # What each kind of words looks like until style.yml says otherwise. `fill` is the box behind
-# them, or the outline round them on a cover. Without a colour, the letters are the ink's.
+# them, or the outline round them on a cover and round a sound effect. Without a colour, the letters are the ink's.
 LETTERING = {
     "title": {"font": "bangers", "size": 72, "caps": True, **_WHITE},
     "tagline": {"font": "comic-neue-bold", "size": 13, **_WHITE},  # and the author
     "caption": {"font": "comic-neue", "size": 8, "fill": "#fff7d6"},
     "balloon": {"font": "comic-neue", "size": 8, "fill": "#ffffff"},
+    "effect": {"font": "bangers", "size": 32, "caps": True, "fill": "#111111", "colour": "#ffd21f"},
     "back": {"font": "comic-neue", "size": 11, "fill": "#ffffff"},
 }
 
@@ -71,6 +73,7 @@ class Style:
     candidates: int
     settings: dict  # passed to limn as they are
     trim: bool = True  # cut off white paper a model has drawn round a picture
+    print_look: str = "none"  # one of LOOKS, over every picture
 
 
 def builtin_font(name: str) -> Path:
@@ -101,7 +104,7 @@ def load_style(path: Path) -> Style:
     known = {
         "size", "margin", "gutter", "border", "paper", "ink", "page_numbers", "dpi", "min_size",
         "lettering", "art", "words", "negative", "model", "ref_model", "provider", "candidates", "settings",
-        "trim",
+        "trim", "print_look",
     }  # fmt: skip
     data = problems.mapping(read_yaml(path) or {}, known, "")
 
@@ -150,6 +153,9 @@ def load_style(path: Path) -> Style:
         problems.add("art", f"no art style {art!r} (known: {', '.join(ARTS)})")
         art = None
     ready = ARTS.get(art)
+    print_look = data.get("print_look", "none")
+    if print_look not in LOOKS:
+        problems.add("print_look", f"no print look {print_look!r} (known: {', '.join(LOOKS)})")
 
     def own_or(key: str) -> str:
         """The comic's own words. Without any, those of the art style it starts from."""
@@ -175,6 +181,7 @@ def load_style(path: Path) -> Style:
         candidates=round(number("candidates", 4)),
         settings=problems.mapping(data.get("settings") or {}, LIMN_SETTINGS, "settings"),
         trim=yes_no(data, "trim", True, "trim"),
+        print_look=print_look,
     )
     if not 1 <= style.candidates <= 20:
         problems.add("candidates", "must be from 1 to 20")

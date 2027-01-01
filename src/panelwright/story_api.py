@@ -27,7 +27,7 @@ from .edit import (
     set_values,
 )
 from .matter import draft_ai_note
-from .model import Panel, Script
+from .model import WORD_LISTS, Panel, Script
 from .presets import PRESETS, fits
 from .project import Project
 from .queue import Queue
@@ -96,6 +96,7 @@ class PanelEdit(Versioned):
     things: list[Member]
     captions: list[Caption]
     balloons: list[Balloon]
+    effects: list[Caption]
 
 
 class Rearrange(Versioned):
@@ -200,15 +201,15 @@ class Story:
 
 
 def panel_state(panel: Panel) -> dict:
-    """What a panel holds, for editing. `was` ties each caption and balloon to the file."""
-    captions = [w for w in panel.words if w.kind == "caption"]
-    balloons = [w for w in panel.words if w.kind != "caption"]
+    """What a panel holds, for editing. `was` ties all of its words to the file."""
+    captions, balloons, effects = ([w for w in panel.words if w.list == k] for k in WORD_LISTS)
     return {
         "captions": [{"text": w.text, "was": i} for i, w in enumerate(captions)],
         "balloons": [
             {"text": w.text, "who": str(w.who or ""), "kind": w.kind, "was": i}
             for i, w in enumerate(balloons)
         ],
+        "effects": [{"text": w.text, "was": i} for i, w in enumerate(effects)],
     }
 
 
@@ -356,11 +357,11 @@ def add_story(app: FastAPI, story: Story) -> None:
             )
             if old is None:
                 raise ComicError(f"there is no panel {new.position} any more")
-            for words in (*new.captions, *new.balloons):
+            for words in (*new.captions, *new.balloons, *new.effects):
                 words.text = words.text.strip()
             values = new.model_dump(exclude={"issue", "version", "position"})
             values["name"], values["scene"] = new.name.strip(), new.scene.strip()
-            for key in ("captions", "balloons"):
+            for key in WORD_LISTS:
                 values[key] = [w for w in values[key] if w["text"]]
             name = values["name"] or old.id
             if name != old.id:

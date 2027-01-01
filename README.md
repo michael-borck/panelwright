@@ -1,6 +1,6 @@
 # Panelwright
 
-An app for making short comics one panel at a time, on your own computer. The same work can be done with commands. Each comic is a plain text script plus a folder of pictures. Panelwright asks [limn](https://github.com/michael-borck/limn) for each picture, using reference images to keep a character looking the same, then lays the panels out as pages and adds the captions and balloons.
+An app for making short comics one panel at a time, on your own computer. The same work can be done with commands. Each comic is a plain text script plus a folder of pictures. Panelwright asks [limn](https://github.com/michael-borck/limn) for each picture, using reference images to keep a character looking the same, then lays the panels out as pages and adds the captions, balloons and sound effects.
 
 See it at [panelwright.borck.dev](https://panelwright.borck.dev/).
 
@@ -47,24 +47,28 @@ Once a comic is open, the whole workflow is on the page. The comic's pages stay 
 | Tab | What you do there |
 | --- | --- |
 | Story | Type, paste or open a story, split it into panels, then edit the panels and each page's layout. "How to write it" shows the few marks it understands, and plain paragraphs work too. With AI help at Write, it can draft a story from an idea. The script can also be edited as a file |
-| Look | Choose an art style or write your own words, and choose the models |
+| Look | Choose an art style or write your own words, set the lettering, choose a print look, and choose the models |
 | Cast | Describe characters and things, then make, upload, choose, change and remove their pictures. A thing can have several states, such as in pieces and finished, and a character several looks. Each panel says which it shows |
 | Pictures | The same for each panel |
-| Book | Make the PDFs |
+| Book | Make the PDFs, a web page or a CBZ file |
 | AI help | Choose how much help you want with the story, if any, and from which model |
 
 Pictures are made in a queue, so you can carry on while they arrive. The app and the commands below work on the same files, and you can mix them.
 
 ### Arranging the page
 
-Drag a caption or balloon to move it, and drag the gap between two panels to resize them. Click words to change what they say, the size of the letters or the shape of the balloon (speech, thought, whisper or shout), to remove them, or to aim, add or remove a tail. Drag the handle on their right side to make them wider or narrower. "+ Caption" and "+ Balloon" add new ones where you click. All of it is written to the script. Arrow keys work too. Words stay inside their own panel. "Place it for me" goes back to automatic placing, and "Undo the last change" steps back through your changes.
+Drag a caption, balloon or sound effect to move it, and drag the gap between two panels to resize them. Click words to change what they say, the size of the letters or the shape of the balloon (speech, thought, whisper or shout), to remove them, or to aim, add or remove a tail. Drag the handle on their right side to make them wider or narrower. "+ Caption", "+ Balloon" and "+ Sound effect" add new ones where you click. All of it is written to the script. Arrow keys work too. Captions and balloons stay inside their own panel. "Place it for me" goes back to automatic placing, and "Undo the last change" steps back through your changes.
+
+### Sound effects
+
+A sound effect is a word such as CLANG in big outlined letters, on a tilt. Drag the handle on its right side to make it bigger or smaller, and press "Tilt left" or "Tilt right" to turn it. It can cross the edge of its panel, and it goes behind captions and balloons, so it never hides them.
 
 ### From a story to panels
 
 The Story tab splits a story in one of two ways. You see the result before it becomes your script, and the script it replaces is kept.
 
-- **One panel for each paragraph** uses plain rules on your own computer. `Page 2` on a line starts a page, `(round brackets)` say what a picture shows, and `Keeper: Still whistling.` is a balloon. It leaves the scenes for you to write.
-- **Split it with AI** also plans the pages, writes the scenes and describes new characters. It is told to copy your words, and Panelwright checks: any caption or balloon with words that are not in your story is marked, and sentences left out are listed.
+- **One panel for each paragraph** uses plain rules on your own computer. `Page 2` on a line starts a page, `(round brackets)` say what a picture shows, `Keeper: Still whistling.` is a balloon, and `Sound: Clang!` is a sound effect. It leaves the scenes for you to write.
+- **Split it with AI** also plans the pages, writes the scenes and describes new characters. It is told to copy your words, and Panelwright checks: any caption, balloon or sound effect with words that are not in your story is marked, and sentences left out are listed.
 
 ### The cover and the back page
 
@@ -72,7 +76,11 @@ Under "Cover and back" on the Story tab, give the comic a title, a tagline and a
 
 ### Lettering
 
-On the Look tab, each kind of words has its own font, size, colours and capitals: the title, the tagline and author, captions, balloons and the back page. The fonts that come with Panelwright are Bangers, for titles, Comic Neue and Patrick Hand. "More fonts" opens a font file or lists the fonts on your computer. Only TrueType fonts work. The one you choose is copied into the comic's `fonts` folder, so check that its licence allows that before you share the folder.
+On the Look tab, each kind of words has its own font, size, colours and capitals: the title, the tagline and author, captions, balloons, sound effects and the back page. The fonts that come with Panelwright are Bangers, for titles, Comic Neue and Patrick Hand. "More fonts" opens a font file or lists the fonts on your computer. Only TrueType fonts work. The one you choose is copied into the comic's `fonts` folder, so check that its licence allows that before you share the folder.
+
+### Print look
+
+Pictures made one at a time can look as if they came from different books. On the Look tab, "Paper grain" and "Printed dots" put the same finish over all of them, with slightly softer colours. Words and borders stay sharp, and the picture files are not changed. "As they are" turns it off.
 
 ### AI help
 
@@ -135,6 +143,17 @@ To fill a panel by hand, save a picture as `issues/01/panels/p01-03.png` (page 1
 Two A5 pages fit an A4 sheet. Print at actual size, then fold and staple. A booklet's pages come in fours, and any blank ones go just inside the cover and the back.
 
 Printers differ in how they turn the paper over. "Test my printer" on the Book tab prints a small comic with empty panels on one sheet, in black lines only: title page, page 1, page 2 and back page. You press the picture that matches how you put the paper back in, then the one that matches what came out. From then on the files suit your printer, and the app reminds you which way the paper goes. If you print one side at a time, a second check with two numbered sheets finds whether a stack goes through in reverse. Only comics of more than four pages need it. The answers are kept in `.panelwright-printer.yaml` in your home folder, and the command uses them too.
+
+## Share it on a screen
+
+Both are on the Book tab, and both can be made again at any time.
+
+| Command | What it makes |
+| --- | --- |
+| `panelwright web` | A web page to flick through, in the issue's `web` folder. Copy the whole folder to any website. It needs nothing from anywhere else, and it opens from your own disk too. People turn pages with the arrow keys, a click or a swipe, and a screen reader reads the words on each page |
+| `panelwright cbz` | `book/<issue>.cbz`, for comic reader apps |
+
+The web page is written afresh each time, so keep changes of your own in a page round it. Panelwright will not replace an `index.html` that it did not make.
 
 ## Who made this, and how
 

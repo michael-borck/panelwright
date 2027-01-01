@@ -128,7 +128,7 @@ const VIEW_NAMES = { base: 'First picture', front: 'Front', '3q': 'Three-quarter
 let state = null, jobs = [], models = { models: [], usual: null, error: '' }, book = null;
 const drafts = {}, picked = {}, offers = {}, busy = new Set();
 let answer = null, found = [];  // from the AI helper: its last answer, and the models it offers
-let adding = null;  // 'captions' or 'balloons', while the person chooses where a new one goes
+let adding = null;  // 'captions', 'balloons' or 'effects', while the person chooses where a new one goes
 let held = null, moves = [];  // the words picked on the page, and what can be undone there
 let moving = false, ghost = null, behind = false;  // while something is dragged
 let home = null, where = null;  // the start screen's facts, and 'home' or 'settings' while one is shown
@@ -294,7 +294,7 @@ function side() {
   if (!pages.length) return [h('div', { class: 'card' }, h('p', { class: 'muted' }, state.issue?.error ? 'The page appears here once the script can be read. See the Story tab.' : 'No pages yet.'))];
   if (!pages.some(p => p.number === ui.page)) ui.page = 1;
   const page = pages.find(p => p.number === ui.page);
-  const stamp = JSON.stringify([state.issue.version, state.look.trim, state.look.lettering, page.panels.map(p => p.chosen)]);
+  const stamp = JSON.stringify([state.issue.version, state.look.trim, state.look.print_look, state.look.lettering, page.panels.map(p => p.chosen)]);
   let hash = 0; for (const c of stamp) hash = (hash * 31 + c.charCodeAt(0)) | 0;
   const at = pages.indexOf(page), go = n => { ui.page = pages[n].number; adding = null; draw(); };
   const made = pages.flatMap(p => p.panels), full = made.filter(p => p.chosen || p.given).length;
@@ -335,7 +335,7 @@ async function change(path, body) {
 const spotOf = w => ({ holder: w.holder, list: w.list, index: w.index });
 const place = (w, what, more = {}) => change('/api/place', { ...spotOf(w), what, ...more });
 
-/** An open panel on the Story tab counts its captions and balloons, so those have to stay put. */
+/** An open panel on the Story tab counts its captions, balloons and sound effects, so those have to stay put. */
 function settled(position) {
   const panel = panelsOf(state.issue).find(p => p.position === position);
   if (!panel || !(panelKey(panel) in drafts)) return true;
@@ -396,10 +396,11 @@ function dragged(handle, { show, drop, click }) {
 }
 
 const KINDS = ['speech', 'thought', 'whisper', 'shout'];
+const NAMES = { captions: 'Caption', balloons: 'Balloon', effects: 'Sound effect' };
 function wordsHandle(page, w) {
   const [x, y, wide, high] = w.rect, id = wordsId(page, w);
   const box = h('button', { class: 'hold', 'data-key': `words-${id}`, 'aria-pressed': String(id === held), title: 'Drag to move',
-    'aria-label': `${w.list === 'captions' ? 'Caption' : 'Balloon'}: ${w.text}. Arrow keys move it`, style: { left: pct(x), top: pct(y), width: pct(wide), height: pct(high) } });
+    'aria-label': `${NAMES[w.list]}: ${w.text}. Arrow keys move it`, style: { left: pct(x), top: pct(y), width: pct(wide), height: pct(high) } });
   return dragged(box, {
     click: () => { held = held === id ? null : id; draw(); },
     show: ([dx, dy]) => {
@@ -427,7 +428,7 @@ function sideHandle(page) {
   const w = heldOn(page);
   if (!w) return null;
   const [x, y, wide, high] = w.rect;
-  const grip = h('button', { class: 'hold side', 'data-key': 'side', title: 'Drag to make it wider or narrower', 'aria-label': 'Width. Left and right arrow keys change it', style: { left: pct(x + wide), top: pct(y + high / 2) } });
+  const grip = h('button', { class: 'hold side', 'data-key': 'side', title: w.list === 'effects' ? 'Drag to make it bigger or smaller' : 'Drag to make it wider or narrower', 'aria-label': `${w.list === 'effects' ? 'Size' : 'Width'}. Left and right arrow keys change it`, style: { left: pct(x + wide), top: pct(y + high / 2) } });
   return dragged(grip, {
     show: ([dx]) => { dx = clamp(dx, 0.04 - wide, 1 - x - wide); grip.style.left = pct(x + wide + dx);
       const box = document.querySelector(`[data-key="${CSS.escape(`words-${held}`)}"]`); if (box) box.style.width = pct(wide + dx);
@@ -458,17 +459,19 @@ function onPage(page) {
   } }, 'Undo the last change');
   const ask = (name, what, more) => h('button', { class: 'small', disabled: still, onclick: () => place(w, what, more) }, name);
   const begin = (list, name) => h('button', { class: 'small', 'aria-pressed': String(adding === list), 'data-key': `add-${list}`, onclick: () => { adding = adding === list ? null : list; held = null; draw(); } }, name);
-  const step = n => ({ value: Math.round(Math.max(1, w.size + n) * 2) / 2 });
+  const effect = w?.list === 'effects', much = effect ? 4 : 1;
+  const step = n => ({ value: Math.round(Math.max(1, w.size + n * much) * 2) / 2 });
   return h('div', { class: 'stack', style: { gap: '8px' } },
-    w ? field(`says-${held}-${w.text}`, w.text, { label: w.list === 'captions' ? 'Caption' : 'Balloon', rows: 2, name: 'Save words', save: text => {
+    w ? field(`says-${held}-${w.text}`, w.text, { label: NAMES[w.list], rows: 2, name: 'Save words', save: text => {
         if (!settled(w.holder)) throw new Error('Not saved yet.');
         return send('/api/place', { ...spotOf(w), what: 'text', text });
       } })
       : h('p', { class: 'muted' }, adding ? 'Now click the panel where it should go.' : 'Drag words, or the gap between two panels, to move them. Click words to change them.'),
     w && h('div', { class: 'row' },
       w.list === 'balloons' && h('select', { 'aria-label': 'Shape', 'data-key': 'shape', disabled: still, onchange: e => place(w, 'kind', { text: e.target.value }) }, KINDS.map(k => h('option', { value: k, selected: k === w.kind }, k))),
-      ask('Smaller letters', 'size', step(-1)), ask('Bigger letters', 'size', step(1)), h('span', { class: 'muted' }, `${w.size} pt`), w.sized && ask('Usual size', 'size', {})),
-    h('div', { class: 'row' }, !w && begin('captions', '+ Caption'), !w && begin('balloons', '+ Balloon'),
+      ask('Smaller letters', 'size', step(-1)), ask('Bigger letters', 'size', step(1)), h('span', { class: 'muted' }, `${w.size} pt`), w.sized && ask('Usual size', 'size', {}),
+      effect && [ask('Tilt left', 'tilt', { value: Math.min(w.tilt + 4, 90) }), ask('Tilt right', 'tilt', { value: Math.max(w.tilt - 4, -90) })]),
+    h('div', { class: 'row' }, !w && begin('captions', '+ Caption'), !w && begin('balloons', '+ Balloon'), !w && begin('effects', '+ Sound effect'),
       w?.placed && ask('Place it for me', 'auto'),
       w?.list === 'balloons' && (w.tip ? ask('Remove the tail', 'no-tail') : ask('Add a tail', 'tail', { to: [x + wide / 2, Math.min(y + high + 0.05, 0.98)] })),
       w && h('button', { class: 'small', disabled: still, onclick: async () => { if (settled(w.holder) && await place(w, 'remove')) { held = null; draw(); } } }, 'Remove'),
@@ -548,7 +551,7 @@ function storyHelp(use) {
     h('p', {}, h('strong', {}, 'The simple way. '), 'Write it as you would tell it. Each paragraph becomes a panel, with about four to a page. You say what the pictures show afterwards.'),
     h('p', {}, h('strong', {}, 'With more say in it. '), 'These marks are all there is, and you can use any of them or none:'),
     h('table', { class: 'marks' }, row('Page 2', 'A new page starts here.'), row('(Mia opens a big box.)', 'What the picture shows. It is not printed. Name who is in it.'),
-      row('The bed had come.', 'A caption, printed as it is.'), row('Mia: Do you like it?', 'A speech balloon.'), row('Biscuit (thinks): Yes.', 'A thought balloon. (whispers) and (shouts) work too.'), row('an empty line', 'The next panel.')),
+      row('The bed had come.', 'A caption, printed as it is.'), row('Mia: Do you like it?', 'A speech balloon.'), row('Biscuit (thinks): Yes.', 'A thought balloon. (whispers) and (shouts) work too.'), row('Sound: Clang!', 'A sound effect, in big drawn letters.'), row('an empty line', 'The next panel.')),
     h('p', {}, h('strong', {}, 'A shape that works for a short comic. '), 'Set it up, make it worse, then turn it. Show early on, in a picture, whatever the ending depends on.'),
     h('p', { class: 'muted' }, 'Write the story itself, not notes about it. “Setup: he takes it apart” would be printed just like that. At A5, up to four panels on a page and 20 words in a panel is comfortable.'),
     use && h('div', {}, h('button', { class: 'small', onclick: use }, 'Put the example in the box')));
@@ -621,12 +624,12 @@ function planCard(issue) {
   const plan = issue.plan, count = plan.pages.reduce((n, p) => n + p.panels.length, 0);
   return h('div', { class: 'card' },
     h('h2', {}, `The split: ${many(plan.pages.length, 'page')}, ${many(count, 'panel')}`),
-    h('p', plan.changed ? { class: 'bad' } : {}, plan.changed ? `${plan.changed === 1 ? 'One caption or balloon' : `${plan.changed} captions or balloons`} ${plan.changed === 1 ? 'has' : 'have'} words that are not in your story. They are marked below.` : 'Every caption and balloon is word for word from your story.'),
+    h('p', plan.changed ? { class: 'bad' } : {}, plan.changed ? `${plan.changed === 1 ? 'One caption, balloon or sound' : `${plan.changed} captions, balloons or sounds`} ${plan.changed === 1 ? 'has' : 'have'} words that are not in your story. They are marked below.` : 'All the words on the pages are word for word from your story.'),
     plan.notes.length > 0 && h('div', {}, h('h3', {}, 'What it had to decide'), h('ul', { class: 'advice' }, plan.notes.map(n => h('li', {}, n)))),
     plan.cast.length > 0 && h('div', {}, h('h3', {}, 'New in the cast'), h('ul', { class: 'advice' }, plan.cast.map(c => h('li', {}, h('strong', {}, c.name), `: ${c.description}`)))),
     plan.pages.map((p, i) => h('div', { class: 'stack' }, h('h3', {}, `Page ${i + 1}`), p.panels.map(q => h('div', { class: 'panel' },
       h('strong', {}, q.name), h('p', { class: 'muted' }, q.scene || 'No scene yet'),
-      q.captions.map(w => wordsLine(w)), q.balloons.map(w => wordsLine(w, w.who)))))),
+      q.captions.map(w => wordsLine(w)), q.balloons.map(w => wordsLine(w, w.who)), q.effects.map(w => wordsLine(w, 'Sound')))))),
     plan.left.length > 0 && h('div', { class: 'stack' }, h('div', {}, h('button', { class: 'link', 'aria-expanded': String(ui.left), onclick: () => { ui.left = !ui.left; draw(); } }, `${many(plan.left.length, 'sentence')} of yours ${plan.left.length === 1 ? 'is' : 'are'} not printed as words`)),
       ui.left && h('p', { class: 'muted' }, 'Some may be shown in a picture instead. Check that none is missing by mistake.'),
       ui.left && h('ul', { class: 'advice' }, plan.left.map(w => h('li', {}, w)))),
@@ -649,7 +652,7 @@ const undo = (made, issue = state.issue.name) => ({ name: 'Undo', run: () => act
 const holds = p => ({ name: p.id === p.position ? '' : p.id, scene: p.scene,
   characters: p.cast.filter(c => c.kind === 'character').map(({ name, look, view }) => ({ name, look, view })),
   things: p.cast.filter(c => c.kind === 'thing').map(({ name, look, view }) => ({ name, look, view })),
-  captions: p.captions, balloons: p.balloons });
+  captions: p.captions, balloons: p.balloons, effects: p.effects });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 async function savePanel(id) {
@@ -690,7 +693,7 @@ function panelRow(q, page) {
   return h('button', { class: 'panel', 'data-key': `open-${q.id}`, onclick: () => { ui.open = q.id; ui.page = page.number; draw(); } },
     h('span', { class: 'row' }, h('strong', {}, q.id), panelKey(q) in drafts && h('span', { class: 'note' }, 'not saved'), q.cast.length > 0 && h('span', { class: 'muted' }, q.cast.map(c => c.name).join(', '))),
     h('span', { class: 'muted' }, q.given ? `Uses ${q.given}` : q.scene || 'No scene yet'),
-    q.captions.map(w => h('span', {}, w.text)), q.balloons.map(w => h('span', {}, w.who && h('strong', {}, `${w.who}: `), w.text)));
+    q.captions.map(w => h('span', {}, w.text)), q.balloons.map(w => h('span', {}, w.who && h('strong', {}, `${w.who}: `), w.text)), q.effects.map(w => h('span', {}, h('strong', {}, 'Sound: '), w.text)));
 }
 
 /** Without `move` it is the picture of a cover or a back page, which has no other panels round it. */
@@ -742,9 +745,10 @@ function panelEditor(q, move) {
       offer && h('div', { class: 'offer' }, h('p', {}, offer.scene), h('p', { class: 'muted' }, offer.why),
         h('div', { class: 'row' }, h('button', { class: 'small primary', onclick: () => { delete offers[key]; set(d => { d.scene = offer.scene; }); } }, 'Use it'), h('button', { class: 'small', onclick: () => { delete offers[key]; draw(); } }, 'No thanks')))),
     who('character', 'characters'), who('thing', 'things'),
-    move && [words('captions', 'Caption'), words('balloons', 'Balloon')],
+    move && [words('captions', 'Caption'), words('balloons', 'Balloon'), words('effects', 'Sound effect')],
     move && h('div', { class: 'row' }, h('button', { class: 'small', onclick: () => set(d => { d.captions.push({ text: '', was: null }); }) }, '+ Caption'),
-      h('button', { class: 'small', onclick: () => set(d => { d.balloons.push({ text: '', who: d.characters[0]?.name || '', kind: 'speech', was: null }); }) }, '+ Balloon')),
+      h('button', { class: 'small', onclick: () => set(d => { d.balloons.push({ text: '', who: d.characters[0]?.name || '', kind: 'speech', was: null }); }) }, '+ Balloon'),
+      h('button', { class: 'small', onclick: () => set(d => { d.effects.push({ text: '', was: null }); }) }, '+ Sound effect')),
     h('div', { class: 'row' },
       changed && h('button', { class: 'primary', disabled: busy.has(key), onclick: save }, move ? 'Save panel' : 'Save picture'),
       changed && h('button', { onclick: () => { delete drafts[key]; draw(); } }, 'Undo my changes'),
@@ -859,6 +863,8 @@ function modelWarning() {
       : h('p', { class: 'muted' }, 'Your service offers none that Panelwright knows to be better at this.'));
 }
 
+const PRINTS = { none: ['As they are', ''], grain: ['Paper grain', 'Softer colours on slightly rough paper.'], dots: ['Printed dots', 'Fine dots of coloured ink, as in old comics.'] };
+
 function Look() {
   const look = state.look, set = values => call('POST', '/api/look', values);
   const ready = look.arts.find(a => a.name === look.art) || { words: '', negative: '' };
@@ -885,6 +891,10 @@ function Look() {
       field('negative', look.negative || ready.negative, { label: 'What to avoid', rows: 3, save: negative => set({ negative: negative === ready.negative ? null : negative }) }),
       custom && look.art && h('div', {}, h('button', { class: 'small', onclick: () => choose(look.art) }, `Go back to the ${look.art} words`))),
     letteringCard(look),
+    h('div', { class: 'card' }, h('h2', {}, 'Print look'),
+      h('p', { class: 'muted' }, 'Goes over every picture on the page, so that they look like one book. The picture files stay as they were, and the words stay sharp.'),
+      h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'Print look' }, look.print_looks.map(p => h('button', { role: 'radio', 'aria-checked': String(p === look.print_look), 'data-key': `print-${p}`, onclick: () => act('look', () => set({ print_look: p === 'none' ? null : p })) },
+        h('strong', {}, PRINTS[p][0]), h('span', {}, PRINTS[p][1]))))),
     h('div', { class: 'card' }, h('h2', {}, 'Models'),
       h('p', { class: 'muted' }, 'One model can be better at inventing a picture, and another at following pictures it is shown.'),
       h('div', { class: 'row' },
@@ -899,7 +909,7 @@ function Look() {
 
 // Lettering
 
-const LETTERS = { title: 'Title', tagline: 'Tagline and author', caption: 'Captions', balloon: 'Balloons', back: 'Back page' };
+const LETTERS = { title: 'Title', tagline: 'Tagline and author', caption: 'Captions', balloon: 'Balloons', effect: 'Sound effects', back: 'Back page' };
 const FONTS = { 'comic-neue': 'Comic Neue', 'comic-neue-bold': 'Comic Neue Bold', 'comic-neue-italic': 'Comic Neue Italic', 'comic-neue-bold-italic': 'Comic Neue Bold Italic', 'patrick-hand': 'Patrick Hand', bangers: 'Bangers' };
 const fontName = f => FONTS[f] || f.split('/').pop().replace(/\.ttf$/i, '').replaceAll('-', ' ');
 let installed = null, fontFor = null;  // the fonts on this computer, and the words one is being chosen for
@@ -915,7 +925,7 @@ function letteringCard(look) {
     document.querySelector('[data-key="font-find"]')?.focus();
   };
   return h('div', { class: 'card' }, h('h2', {}, 'Lettering'),
-    h('p', { class: 'muted' }, 'Each choice shows on the page at once. One caption or balloon can still have its own size: click it on the page.'),
+    h('p', { class: 'muted' }, 'Each choice shows on the page at once. Any words on a page can still have a size of their own: click them there.'),
     look.lettering.map(l => h('div', { class: 'stack letters' },
       h('div', { class: 'row' }, h('strong', { class: 'grow' }, LETTERS[l.name] || l.name), l.changed && h('button', { class: 'small', onclick: () => set(l.name, { reset: true }) }, 'Back to usual')),
       h('div', { class: 'row' },
@@ -925,7 +935,7 @@ function letteringCard(look) {
           h('option', { value: '+' }, 'More fonts…')),
         h('label', { class: 'row muted' }, h('input', { type: 'number', min: 4, max: 200, step: 0.5, style: { width: '80px' }, value: l.size, 'data-key': `size-${l.name}`, onchange: e => Number(e.target.value) > 0 && set(l.name, { size: Number(e.target.value) }) }), 'pt'),
         h('label', { class: 'row muted' }, h('input', { type: 'color', value: l.colour, 'data-key': `colour-${l.name}`, onchange: e => set(l.name, { colour: e.target.value }) }), 'Letters'),
-        h('label', { class: 'row muted' }, h('input', { type: 'color', value: l.fill, 'data-key': `fill-${l.name}`, onchange: e => set(l.name, { fill: e.target.value }) }), ['title', 'tagline'].includes(l.name) ? 'Outline' : 'Behind'),
+        h('label', { class: 'row muted' }, h('input', { type: 'color', value: l.fill, 'data-key': `fill-${l.name}`, onchange: e => set(l.name, { fill: e.target.value }) }), ['title', 'tagline', 'effect'].includes(l.name) ? 'Outline' : 'Behind'),
         h('label', { class: 'row muted' }, h('input', { type: 'checkbox', checked: l.caps, 'data-key': `caps-${l.name}`, onchange: e => set(l.name, { caps: e.target.checked }) }), 'Capitals')),
       fontFor === l.name && fontPicker(l, set))));
 }
@@ -1128,7 +1138,21 @@ function Book() {
     book && h('div', { class: 'stack' },
       h('div', { class: 'row' }, h('a', { class: 'button', href: book.reading, target: '_blank', rel: 'noopener' }, 'Open the PDF to read')),
       book.warnings.length > 0 && h('ul', { class: 'advice' }, book.warnings.map(w => h('li', {}, w))))),
-    h('div', { class: 'card' }, h('h2', {}, 'Print it'), printing(all.length > 0))];
+    h('div', { class: 'card' }, h('h2', {}, 'Print it'), printing(all.length > 0)), onScreen(issue, all.length > 0)];
+}
+
+/** To read without paper. Each is made when asked for. */
+const screens = {};  // what was made, for each comic and kind
+function onScreen(issue, ready) {
+  const make = (kind, name, saying) => h('button', { disabled: !ready || busy.has(kind), onclick: () => act(kind, async () => { screens[`${issue.name}/${kind}`] = await call('POST', `/api/${kind}`, { issue: issue.name }); }) }, busy.has(kind) ? saying : name);
+  const web = screens[`${issue?.name}/web`], cbz = screens[`${issue?.name}/cbz`];
+  return h('div', { class: 'card' }, h('h2', {}, 'Share it'),
+    h('h3', {}, 'On a website'), h('p', { class: 'muted' }, 'A page with your comic to flick through, by keys, clicks or a swipe.'),
+    h('div', { class: 'row' }, make('web', web ? 'Make it again' : 'Make a web page', 'Making the page…'), web && pdf(web.url, 'Open the web page')),
+    web && h('p', { style: { overflowWrap: 'anywhere' } }, 'To put it online, copy this whole folder to your website: ', h('strong', {}, web.folder)),
+    h('h3', {}, 'In a comic reader app'), h('p', { class: 'muted' }, 'A CBZ file, which most comic readers for tablets, phones and computers can open.'),
+    h('div', { class: 'row' }, make('cbz', cbz ? 'Make it again' : 'Make a CBZ file', 'Making the file…'), cbz && pdf(cbz.url, 'Save the CBZ file')),
+    cbz && h('p', { style: { overflowWrap: 'anywhere' } }, 'It is also in ', h('strong', {}, cbz.folder)));
 }
 
 const pdf = (href, name, cls = 'button') => h('a', { class: cls, href, target: '_blank', rel: 'noopener' }, name);

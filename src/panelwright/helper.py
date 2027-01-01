@@ -349,6 +349,8 @@ The words:
 - Every caption and balloon must be copied from the story, letter for letter, with its spelling and \
 punctuation. Speech in quotation marks becomes a balloon without the marks, and without "she said".
 - Never write new captions, dialogue or sound effects. Never reword, shorten or join sentences.
+- Put a sound in `effects` only where the story has a line for it, such as "Sound: Clang!", and then \
+copy what follows the colon. Otherwise leave `effects` empty.
 - What the pictures can show does not need words too. Leave such sentences out of the captions, and \
 use them in the scenes.
 - If a line of the story already says what a panel shows, or where a page ends, follow it.
@@ -427,7 +429,7 @@ the levels "suggest" and "write" on the AI help tab do that, and help them find 
 What the app has: Story (write the story, split it into panels, edit each panel and the layout of \
 each page), Look (art style and image models), Cast (characters and things, each with pictures that \
 keep them the same), Pictures (make several for a panel, pick one, change one thing in it), Book \
-(PDFs to read and to print as a folded booklet).
+(PDFs to read and to print as a folded booklet, a web page, and a CBZ file).
 
 Good things to notice: a panel that shows what its caption already says; too many words for a small \
 page; two moments in one panel; a page that ends with nothing to turn over for; a big moment in a \
@@ -480,6 +482,7 @@ PLAN = _object_of(
                             text=_text(),
                         )
                     ),
+                    effects=_list(_text()),
                 )
             ),
         )
