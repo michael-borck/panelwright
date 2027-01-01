@@ -4,9 +4,8 @@
 
 - Drafted the specification, the README and this page.
 - Wrote the code, its tests and the example's story and script, and designed the app's page.
+- Wrote and designed the website, [panelwright.borck.dev](https://panelwright.borck.dev/). Its pictures are the example's, the style samples and a picture of the app.
 - Made the example's pictures and the five sample pictures of the art styles. The words behind each are in the records beside the example's pictures.
-
-There is no website yet. This page will be updated when there is.
 
 ## What I did
 

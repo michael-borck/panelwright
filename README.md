@@ -2,6 +2,8 @@
 
 An app for making short comics one panel at a time, on your own computer. The same work can be done with commands. Each comic is a plain text script plus a folder of pictures. Panelwright asks [limn](https://github.com/michael-borck/limn) for each picture, using reference images to keep a character looking the same, then lays the panels out as pages and adds the captions and balloons.
 
+See it at [panelwright.borck.dev](https://panelwright.borck.dev/).
+
 It is being made for short pack-in comics to go with new Atari 2600 games, like the ones Atari put in its boxes in the early 1980s.
 
 **Status:** early. The app covers the whole way from a story to a booklet, and there is a [desktop version to download](https://github.com/michael-borck/panelwright/releases/latest). A panel without a picture gets a grey placeholder that says what belongs there. One comic has been finished with it, the four-page [example](example/issues/kettle/script.yml). The plan is in [`SPEC.md`](SPEC.md).

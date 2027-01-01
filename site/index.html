@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panelwright: make a comic one panel at a time</title>
+<meta name="description" content="A free app for making short comics on your own computer, from a written story to a booklet you can print. For macOS, Windows and Linux.">
+<link rel="canonical" href="https://panelwright.borck.dev/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://panelwright.borck.dev/">
+<meta property="og:title" content="Panelwright">
+<meta property="og:description" content="A free app for making short comics, one panel at a time.">
+<meta property="og:image" content="https://panelwright.borck.dev/img/card.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23b54500' d='M1 1h8v7H1z'/%3E%3Cpath fill='%23f07a2b' d='M10 1h5v7h-5z'/%3E%3Cpath fill='%23ffc919' d='M1 9h5v6H1z'/%3E%3Cpath fill='%23e07000' d='M7 9h8v6H7z'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/Bangers-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Bangers; src: url(fonts/Bangers-Regular.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Comic Neue'; src: url(fonts/ComicNeue-Regular.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Comic Neue'; font-weight: 700; src: url(fonts/ComicNeue-Bold.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Patrick Hand'; src: url(fonts/PatrickHand-Regular.woff2) format('woff2'); font-display: swap; }
+/* The colours are the keeper's coat, his storm, his kettle and the caption boxes. */
+:root { color-scheme: light; --coat: #f8cf1d; --ink: #14120f; --storm: #2a2e47; --kettle: #2f6f9f; --caption: #fff7cf; --paper: #fffef9; }
+*, ::after { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 700 18px/1.5 'Comic Neue', 'Trebuchet MS', sans-serif; overflow-x: clip; }
+h1, h2, h3, p, figure, ol, dl, dd { margin: 0; padding: 0; }
+h1, h2, h3 { font-family: Bangers, Impact, sans-serif; font-weight: 400; line-height: 1.05; letter-spacing: .02em; }
+h2 { font-size: clamp(36px, 5vw, 56px); text-wrap: balance; }
+h3 { font-size: 27px; }
+p { max-width: 62ch; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--kettle); outline-offset: 3px; }
+.band { padding: clamp(48px, 7vw, 96px) max(5vw, 18px); }
+.band > * { max-width: 1240px; margin-inline: auto; }
+.box { border: 3px solid var(--ink); }
+.caption { background: var(--caption); border: 2px solid var(--ink); padding: 6px 12px; line-height: 1.35; color: var(--ink); }
+.button { display: inline-block; font: 400 25px/1 Bangers, Impact, sans-serif; letter-spacing: .03em; padding: 15px 24px 13px; border: 3px solid var(--ink); text-decoration: none; background: var(--paper); color: var(--ink); box-shadow: 5px 5px 0 var(--ink); }
+.button.main { background: var(--ink); color: var(--coat); box-shadow: 5px 5px 0 #0003; }
+.button:hover { translate: 2px 2px; box-shadow: 3px 3px 0 var(--ink); }
+.button.main:hover { box-shadow: 3px 3px 0 #0003; }
+
+.hero { display: grid; grid-template-columns: minmax(0, 54fr) minmax(0, 46fr); min-height: min(92vh, 860px); border-bottom: 6px solid var(--ink); background-color: var(--coat); background-image: radial-gradient(#e9b400 22%, transparent 24%); background-size: 11px 11px; }
+.hero > div:first-child { align-self: center; padding: 48px 2vw 48px max(5vw, 18px, (100vw - 1240px) / 2); display: grid; gap: 24px; justify-items: start; background: linear-gradient(90deg, var(--coat) 62%, transparent); align-content: center; height: 100%; }
+h1 { font-size: clamp(62px, 9.2vw, 138px); line-height: .92; margin-left: -.03em; }
+.hero p { font-size: clamp(20px, 1.8vw, 24px); line-height: 1.4; max-width: 27em; }
+.hero .row { display: flex; flex-wrap: wrap; gap: 16px 18px; }
+.art { background: var(--ink); clip-path: polygon(13% 0, 100% 0, 100% 100%, 0 100%); position: relative; }
+.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 42% 12%; clip-path: polygon(calc(13% + 7px) 0, 100% 0, 100% 100%, 7px 100%); }
+
+.storm { background: var(--storm); color: #fff; }
+.storm .head { display: flex; flex-wrap: wrap; gap: 14px 32px; align-items: end; justify-content: space-between; margin-bottom: 30px; }
+.strip { display: flex; gap: 18px; overflow-x: auto; max-width: none; margin-inline: calc(-1 * max(5vw, 18px)); padding: 4px max(5vw, 18px, (100vw - 1240px) / 2) 20px; scroll-snap-type: x proximity; scroll-padding-inline: max(5vw, 18px, (100vw - 1240px) / 2); scrollbar-color: var(--coat) transparent; }
+.strip img { flex: none; width: min(78vw, 420px); aspect-ratio: 1000 / 1419; scroll-snap-align: start; background: #fff; box-shadow: 0 8px 26px #0007; }
+
+/* One panel's story, told on a comic page. */
+.page { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 16px; margin-top: 36px; }
+.page > * { border: 3px solid var(--ink); margin-bottom: 16px; overflow: hidden; display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; background: #fff; }
+.page .caption { border-width: 0 0 3px; padding: 12px 16px; }
+.page .caption h3 { margin-bottom: 2px; }
+.told { grid-column: span 5; } .cast { grid-column: span 7; } .tried, .placed { grid-column: span 6; }
+.told blockquote { margin: 0; padding: 24px; font: 400 25px/1.4 'Patrick Hand', cursive; display: grid; gap: 14px; align-content: center; }
+.cast .three { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; background: #f9f8f2; }
+.cast img { width: 100%; height: 330px; object-fit: contain; mix-blend-mode: multiply; padding: 10px; }
+.tried .sheet { position: relative; align-self: start; }
+.tried .sheet img { width: 100%; }
+.tried { background: #111; }
+.tried .sheet::after { content: '14'; position: absolute; left: 24.8%; top: 75%; width: 25.2%; height: 25%; border: 5px solid var(--coat); color: var(--ink); font: 400 20px/1 Bangers, Impact, sans-serif; background: linear-gradient(var(--coat), var(--coat)) 0 0 / 32px 27px no-repeat; padding: 2px 0 0 5px; }
+.scene { position: relative; touch-action: pan-y; container-type: inline-size; }
+.scene img { width: 100%; aspect-ratio: 1056 / 992; }
+.scene svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#balloon { position: absolute; left: 34%; top: 9%; translate: -50% -50%; width: max-content; max-width: 46%; border: max(2px, .4cqw) solid var(--ink); border-radius: 3.4cqw; background: #fff; padding: 2.2cqw 3.2cqw; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+#balloon:active { cursor: grabbing; }
+#words { position: absolute; translate: -50% -50%; width: max-content; pointer-events: none; text-align: center; font-size: max(14px, 2.9cqw); line-height: 1.25; white-space: pre-line; overflow-wrap: anywhere; }
+#balloon span { visibility: hidden; display: block; text-align: center; font-size: max(14px, 2.9cqw); line-height: 1.25; white-space: pre-line; overflow-wrap: anywhere; }
+.say { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.say label { margin-left: auto; }
+.say input { flex: 1 1 200px; font: 700 17px 'Comic Neue', sans-serif; padding: 7px 10px; border: 2px solid var(--ink); background: #fff; color: var(--ink); min-height: 44px; border-radius: 0; }
+
+.app { background: var(--coat); border-block: 6px solid var(--ink); }
+.app .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr); gap: clamp(28px, 4vw, 56px); align-items: center; }
+.app .text { display: grid; gap: 18px; }
+.app img { border: 3px solid var(--ink); box-shadow: 9px 9px 0 var(--ink); }
+
+.looks { background: var(--kettle); color: #fff; }
+.looks .five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-top: 32px; }
+.looks figure { border: 3px solid var(--ink); background: var(--ink); position: relative; }
+.looks figure img { width: 100%; aspect-ratio: 6 / 5; object-fit: cover; }
+.looks .caption { position: absolute; left: -3px; bottom: -3px; padding: 3px 11px; }
+.looks p { margin-top: 24px; font-size: 20px; }
+
+.get { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 5vw, 72px); align-items: start; }
+.files { display: grid; margin-top: 26px; border: 3px solid var(--ink); }
+.files a { display: flex; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; padding: 15px 18px; text-decoration: none; background: #fff; align-items: baseline; }
+.files a + a { border-top: 3px solid var(--ink); }
+.files a:hover, .files a:focus-visible { background: var(--coat); }
+.files strong { font: 400 25px/1.1 Bangers, Impact, sans-serif; letter-spacing: .02em; }
+.get p.small { margin-top: 16px; }
+.need { display: grid; gap: 22px; }
+.need dt { font: 400 27px/1.1 Bangers, Impact, sans-serif; letter-spacing: .02em; }
+.need dd { margin-top: 5px; max-width: 58ch; }
+
+.who { background: var(--ink); color: #fff; }
+.who .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px 56px; }
+.who .cols > div { display: grid; gap: 16px; }
+.who a { color: var(--coat); }
+footer { border-top: 2px solid #ffffff38; margin-top: 52px; padding-top: 22px; display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 16px; }
+
+@media (max-width: 860px) {
+  .hero { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .hero > div:first-child { padding: 36px max(5vw, 18px) 30px; background: var(--coat); gap: 20px; }
+  h1 { font-size: clamp(58px, 18.5vw, 130px); }
+  .art { height: 92vw; clip-path: polygon(0 9%, 100% 0, 100% 100%, 0 100%); }
+  .art img { clip-path: polygon(0 calc(9% + 6px), 100% 6px, 100% 100%, 0 100%); object-position: 50% 14%; }
+  .page > * { grid-column: 1 / -1; }
+  .cast img { height: 56vw; max-height: 330px; }
+  .app .two, .get, .who .cols { grid-template-columns: minmax(0, 1fr); }
+  .looks .five { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .looks figure { grid-column: span 2; } .looks figure:nth-child(-n + 2) { grid-column: span 3; }
+}
+@media (max-width: 460px) { .looks .caption { font-size: 15px; padding: 2px 7px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div>
+    <h1>Panelwright</h1>
+    <p>Write a short comic, pick the best picture for each panel, and print it as a booklet. It is a free app that runs on your own computer.</p>
+    <div class="row">
+      <a class="button main" href="#download">Download it</a>
+      <a class="button" href="#kettle">Read a comic</a>
+    </div>
+  </div>
+  <div class="art"><img src="img/hero.webp" width="864" height="1216" alt="A lighthouse keeper in a yellow oilskin coat holds up a steaming blue kettle in the rain. A lighthouse shines behind him." fetchpriority="high"></div>
+</header>
+
+<main>
+<section class="band storm" id="kettle">
+  <div class="head">
+    <h2>The Kettle, in four pages</h2>
+    <a class="button" href="the-kettle.pdf">Open the PDF</a>
+  </div>
+  <div class="strip" tabindex="0" role="group" aria-label="The pages of The Kettle">
+    <img src="img/cover.webp" width="1000" height="1419" alt="Cover. The Kettle. Keep the light. Mind the tea.">
+    <img src="img/page-01.webp" width="1000" height="1419" loading="lazy" alt="Page 1. A lighthouse at dusk. Forty miles out, the keeper had two duties. The other was the kettle.">
+    <img src="img/page-02.webp" width="1000" height="1419" loading="lazy" alt="Page 2. The keeper puts the kettle on the stove and says: Ten minutes. Then the lamp, then the log. The kettle comes to the boil in three panels. It kept better time than the clock did.">
+    <img src="img/page-03.webp" width="1000" height="1419" loading="lazy" alt="Page 3. A hundred and nine steps. At the lamp, the keeper thinks: The kettle. Steam pours from a window, and he runs down the stairs.">
+    <img src="img/page-04.webp" width="1000" height="1419" loading="lazy" alt="Page 4. The keeper at the kitchen door whispers: Still whistling. There were always two cups. The log book reads: Lamp lit. Wind south. Tea at nine.">
+    <img src="img/back.webp" width="1000" height="1419" loading="lazy" alt="Back page, with two tin cups, the credits and a note on how AI was used.">
+  </div>
+</section>
+
+<section class="band">
+  <h2>How one panel was made</h2>
+  <div class="page">
+    <div class="told">
+      <div class="caption"><h3>The story</h3>Brackets say what the picture shows.</div>
+      <blockquote>
+        <p>(A bare stone room in the lighthouse at night, in warm lamp light. The keeper lowers the old blue kettle onto the black iron stove.)</p>
+        <p>Keeper: Ten minutes. Then the lamp, then the log.</p>
+      </blockquote>
+    </div>
+    <div class="cast">
+      <div class="caption"><h3>The cast</h3>These pictures go to the image model with the words, so the keeper, kettle and stove look the same in each panel.</div>
+      <div class="three">
+        <img src="img/cast-keeper.webp" width="500" height="750" loading="lazy" alt="The keeper in a navy jumper and braces">
+        <img src="img/cast-kettle.webp" width="400" height="400" loading="lazy" alt="An old blue kettle">
+        <img src="img/cast-stove.webp" width="400" height="400" loading="lazy" alt="A black iron stove">
+      </div>
+    </div>
+    <div class="tried">
+      <div class="caption"><h3>Sixteen tries</h3>Number 14 went in the comic.</div>
+      <div class="sheet"><img src="img/tries.webp" width="984" height="924" loading="lazy" alt="Sixteen pictures of the keeper at the stove, each a little different. Number 14 is marked."></div>
+    </div>
+    <div class="placed">
+      <div class="caption"><h3>The words</h3><div class="say">Drag the balloon.<label for="say">He says</label><input id="say" maxlength="70" autocomplete="off" value="Ten minutes. Then the lamp, then the log."></div></div>
+      <div class="scene" id="scene">
+        <img src="img/stove.webp" width="1056" height="992" loading="lazy" draggable="false" alt="The keeper puts the kettle on the stove">
+        <svg aria-hidden="true"><path id="line" fill="#fff" stroke="#14120f" stroke-linejoin="round"/></svg>
+        <div id="balloon" tabindex="0" role="group" aria-label="Balloon. Move it with the arrow keys."><span></span></div>
+        <svg aria-hidden="true"><path id="fill" fill="#fff"/></svg>
+        <div id="words"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band app">
+  <div class="two">
+    <div class="text">
+      <h2>The page stays in view while you work</h2>
+      <p>Drag the gap between two panels to resize them. Click any words to change them. Make more tries of a picture while you carry on with the next.</p>
+      <p>You can use your own drawings and photos for any panel.</p>
+      <p>A comic is a folder with a text file and its pictures. There are commands for everything too, if you prefer a terminal.</p>
+    </div>
+    <img src="img/app.webp" width="2000" height="1412" loading="lazy" alt="The Panelwright app. On the left, the picture for one panel, its scene and the other tries. On the right, page 2 of The Kettle.">
+  </div>
+</section>
+
+<section class="band looks">
+  <h2>Five art styles, or describe your own</h2>
+  <div class="five">
+    <figure><img src="img/style-newsprint.webp" width="360" height="300" loading="lazy" alt="The keeper at his stove in bold ink and flat colour"><figcaption class="caption">Newsprint</figcaption></figure>
+    <figure><img src="img/style-modern.webp" width="360" height="300" loading="lazy" alt="The same scene with clean lines and smooth colour"><figcaption class="caption">Modern</figcaption></figure>
+    <figure><img src="img/style-painted.webp" width="360" height="300" loading="lazy" alt="The same scene as an airbrushed painting"><figcaption class="caption">Painted</figcaption></figure>
+    <figure><img src="img/style-pixel.webp" width="360" height="300" loading="lazy" alt="The same scene as pixel art"><figcaption class="caption">Pixel</figcaption></figure>
+    <figure><img src="img/style-photo.webp" width="360" height="300" loading="lazy" alt="The same scene as a photograph"><figcaption class="caption">Photo</figcaption></figure>
+  </div>
+</section>
+
+<section class="band" id="download">
+  <div class="get">
+    <div>
+      <h2>Download Panelwright</h2>
+      <div class="files" id="files">
+        <a href="https://github.com/michael-borck/panelwright/releases/latest" data-end="_aarch64.dmg"><strong>Mac, Apple silicon</strong><span>.dmg</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/latest" data-end="_x64.dmg"><strong>Mac, Intel</strong><span>.dmg</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/latest" data-end="_x64-setup.exe"><strong>Windows</strong><span>.exe</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/latest" data-end=".AppImage"><strong>Linux</strong><span>.AppImage</span></a>
+        <a href="https://github.com/michael-borck/panelwright/releases/latest" data-end=".deb"><strong>Debian or Ubuntu</strong><span>.deb</span></a>
+      </div>
+      <p class="small" id="version">The Mac version is signed and notarized. The Windows one is not signed, so Windows may warn you before it opens.</p>
+    </div>
+    <dl class="need">
+      <div><dt>The first start takes a few minutes</dt><dd>The app downloads its own copy of Python and some libraries. It needs the internet for that.</dd></div>
+      <div><dt>You need an image service to make pictures</dt><dd>Choose one in Settings. Use <a href="https://github.com/mcmonkeyprojects/SwarmUI">SwarmUI</a> if you can, as it is the only one that can be sent the cast pictures. It is free and needs a computer with a good graphics card.</dd></div>
+      <div><dt>AI help with the story is off</dt><dd>Nothing is sent while it is off. If you turn it on, you choose the model and how much it may do.</dd></div>
+      <div><dt>It can test your printer</dt><dd>One sheet of paper finds out which way your printer turns the page. The booklet files are then made to suit it.</dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<section class="band who">
+  <div class="cols">
+    <h2>Who made this, and how</h2>
+    <div>
+      <p>I am Michael Borck. I am making Panelwright for the comics that will go with my new <a href="https://2600.retroverse.studio/">Atari 2600 games</a>, like the ones Atari put in its boxes in the early 1980s. People wrote and drew those.</p>
+      <p>Generative AI models drafted the specification and wrote the code, its tests and this page, under my direction. They also wrote <em>The Kettle</em> and made its pictures. <a href="https://github.com/michael-borck/panelwright/blob/main/AI-USE.md">How AI was used</a> has the details.</p>
+      <p>The code is open source under the MIT licence. If something goes wrong, please <a href="https://github.com/michael-borck/panelwright/issues">open an issue</a>.</p>
+    </div>
+  </div>
+  <footer>
+    <a href="https://borck.dev/">A Michael Borck project</a>
+    <a href="https://github.com/michael-borck/panelwright">Code on GitHub</a>
+    <a href="https://github.com/michael-borck/panelwright/blob/main/docs/writing-a-script.md">How to write a script</a>
+    <span>Lettering: Bangers, Comic Neue and Patrick Hand</span>
+  </footer>
+</section>
+
+<script>
+'use strict';
+{
+  // The balloon. Its tail always points at the keeper's mouth, as it does in the app.
+  const $ = id => document.getElementById(id);
+  const scene = $('scene'), balloon = $('balloon'), words = $('words'), hidden = balloon.querySelector('span'), say = $('say');
+  const mouth = [0.53, 0.212];
+  let at = [0.3, 0.1], from = null;
+
+  /** Break the words into lines of much the same length, as a letterer would. */
+  function lines(text) {
+    const all = text.trim().split(/\s+/), goal = Math.max(14, Math.sqrt(text.length) * 2.1), out = [''];
+    for (const w of all) {
+      const now = out[out.length - 1];
+      if (now && (now + ' ' + w).length > goal) out.push(w); else out[out.length - 1] = now ? now + ' ' + w : w;
+    }
+    return out.join('\n');
+  }
+  function draw() {
+    const W = scene.clientWidth, H = scene.clientHeight;
+    if (!W || !H) return;
+    const w = balloon.offsetWidth / 2 / W, h = balloon.offsetHeight / 2 / H, edge = .015;
+    words.style.width = hidden.offsetWidth + 1 + 'px';
+    at = [Math.min(1 - w - edge, Math.max(w + edge, at[0])), Math.min(1 - h - edge, Math.max(h + edge, at[1]))];
+    for (const e of [balloon, words]) { e.style.left = at[0] * 100 + '%'; e.style.top = at[1] * 100 + '%'; }
+    const [x, y] = [at[0] * W, at[1] * H], [mx, my] = [mouth[0] * W, mouth[1] * H];
+    const far = Math.hypot(mx - x, my - y) || 1, half = Math.min(W * .024, balloon.offsetHeight / 4);
+    const nx = -(my - y) / far * half, ny = (mx - x) / far * half;
+    const covered = Math.abs(mx - x) < w * W && Math.abs(my - y) < h * H;
+    const d = covered ? '' : `M${x + nx} ${y + ny}L${mx} ${my}L${x - nx} ${y - ny}Z`;
+    $('line').setAttribute('d', d); $('fill').setAttribute('d', d);
+    $('line').setAttribute('stroke-width', Math.max(2, W * .004) * 2);
+  }
+  function write() { words.textContent = hidden.textContent = lines(say.value) || '…'; draw(); }
+
+  say.addEventListener('input', write);
+  balloon.addEventListener('pointerdown', e => {
+    from = [e.clientX, e.clientY, ...at]; balloon.setPointerCapture(e.pointerId);
+  });
+  balloon.addEventListener('pointermove', e => {
+    if (!from) return;
+    at = [from[2] + (e.clientX - from[0]) / scene.clientWidth, from[3] + (e.clientY - from[1]) / scene.clientHeight];
+    draw();
+  });
+  for (const end of ['pointerup', 'pointercancel']) balloon.addEventListener(end, () => { from = null; });
+  balloon.addEventListener('keydown', e => {
+    const step = { ArrowLeft: [-.02, 0], ArrowRight: [.02, 0], ArrowUp: [0, -.02], ArrowDown: [0, .02] }[e.key];
+    if (!step) return;
+    e.preventDefault(); at = [at[0] + step[0], at[1] + step[1]]; draw();
+  });
+  const watch = new ResizeObserver(draw); watch.observe(scene);
+  document.fonts?.ready.then(write);
+  write();
+
+  // Point each download at its file in the newest release. Without an answer, the links still
+  // open the page that has them all.
+  fetch('https://api.github.com/repos/michael-borck/panelwright/releases/latest')
+    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(release => {
+      for (const a of document.querySelectorAll('#files a')) {
+        const file = release.assets.find(f => f.name.endsWith(a.dataset.end));
+        if (!file) continue;
+        a.href = file.browser_download_url;
+        a.lastElementChild.textContent = `${a.lastElementChild.textContent}, ${Math.round(file.size / 1e6)} MB`;
+      }
+      $('version').prepend(`This is version ${release.tag_name.replace(/^v/, '')}. `);
+    })
+    .catch(() => {});
+}
+</script>
+</body>
+</html>
