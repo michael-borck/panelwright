@@ -1,6 +1,6 @@
 [package]
 name = "panelwright-desktop"
-version = "0.1.1"
+version = "0.1.2"
 description = "Make short comics from a story, on your own computer"
 authors = ["Michael Borck"]
 license = "MIT"
