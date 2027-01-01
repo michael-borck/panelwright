@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "panelwright"
-version = "0.1.2"
+version = "0.2.0"
 description = "Make short comics one panel at a time, from a plain text script and a folder of pictures."
 readme = "README.md"
 license = "MIT AND OFL-1.1"
